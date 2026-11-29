@@ -1,0 +1,193 @@
+<template>
+  <section class="editor" aria-label="Your own text">
+    <div class="editor-head">
+      <h2>Make your own</h2>
+      <button type="button" class="button primary" @click="doneEditing">Done</button>
+    </div>
+
+    <textarea v-model="text" spellcheck="false" aria-label="Your text"
+      placeholder="Paste or type anything here: a letter, a speech, a README, a chapter, your notes."></textarea>
+    <p class="note with-link" role="status">
+      <span>{{ note }}</span>
+      <span class="note-links">
+        <button type="button" class="link" v-if="text" @click="clearOwn">Clear</button>
+        <button type="button" class="link" @click="textFile.click()">Open a file</button>
+      </span>
+    </p>
+
+    <label class="check">
+      <input type="checkbox" :checked="skipsCommon()" @change="setSkipCommon($event.target.checked)">
+      <span>Leave out common words <small>the, and, of…</small></span>
+    </label>
+
+    <template v-if="kept.length">
+      <h3>Your texts</h3>
+      <div class="examples">
+        <button type="button" v-for="(piece, index) in kept" :key="index" class="example"
+          :style="{ background: piece.look.paper, color: piece.look.text }" @click="useKept(index)">
+          <svg v-if="piece.shape" :viewBox="`0 0 ${piece.shape.width} ${piece.shape.height}`" aria-hidden="true"
+            :style="{ fill: piece.look.inks[0] }"><path :d="piece.shape.path" /></svg>
+          <span v-else class="example-letters" aria-hidden="true" :style="{ color: piece.look.inks[0] }">{{ piece.letters }}</span>
+          <span>{{ piece.name }}</span>
+        </button>
+      </div>
+    </template>
+
+    <h3>Or start from an example</h3>
+    <div class="examples">
+      <button type="button" v-for="example in cards" :key="example.id" class="example"
+        :class="{ chosen: example.id === inUse }" :aria-pressed="example.id === inUse"
+        :style="{ background: example.look.paper, color: example.look.text }" @click="useExample(example.id)">
+        <svg v-if="example.shape" :viewBox="`0 0 ${example.shape.width} ${example.shape.height}`" aria-hidden="true"
+          :style="{ fill: example.look.inks[0] }"><path :d="example.shape.path" /></svg>
+        <span v-else class="example-letters" aria-hidden="true" :style="{ color: example.look.inks[0] }">{{ example.letters }}</span>
+        <span>{{ example.name }}</span>
+      </button>
+    </div>
+
+    <h3>Shape</h3>
+    <div class="shapes">
+      <button type="button" v-for="shape in plainShapes" :key="shape.id" class="shape"
+        :class="{ chosen: !store.own.image && store.own.shape === shape.id }"
+        :aria-pressed="!store.own.image && store.own.shape === shape.id" @click="setOwnShape(shape.id)">
+        <svg :viewBox="`0 0 ${shape.width} ${shape.height}`" aria-hidden="true"><path :d="shape.path" /></svg>
+        <span>{{ shape.name }}</span>
+      </button>
+      <button type="button" class="shape" :class="{ chosen: store.own.image }" :aria-pressed="!!store.own.image"
+        @click="pictureFile.click()">
+        <svg viewBox="0 0 100 100" aria-hidden="true">
+          <path d="M14 18 H86 A6 6 0 0 1 92 24 V76 A6 6 0 0 1 86 82 H14 A6 6 0 0 1 8 76 V24 A6 6 0 0 1 14 18 Z M16 72 L38 46 L54 64 L66 52 L84 72 Z M68 30 A7 7 0 1 0 68.01 30 Z" fill-rule="evenodd" />
+        </svg>
+        <span>Picture</span>
+      </button>
+      <button type="button" class="shape" :class="{ chosen: lettersChosen }" :aria-pressed="lettersChosen" @click="chooseLetters">
+        <span class="shape-letters" aria-hidden="true">A&amp;</span>
+        <span>Letters</span>
+      </button>
+    </div>
+    <label class="letters" :class="{ chosen: lettersChosen }">
+      <span>Letters</span>
+      <input type="text" ref="lettersField" :value="store.own.letters" :maxlength="LETTERS_AT_MOST * 2" placeholder="40, MOM, &amp;, an emoji"
+        autocomplete="off" autocapitalize="characters" spellcheck="false" @input="onLetters">
+    </label>
+    <p class="note" v-if="shapeNote">{{ shapeNote }}</p>
+
+    <input type="file" ref="textFile" accept=".txt,.md,.csv,.json,.html,.xml,text/*" hidden @change="openText">
+    <input type="file" ref="pictureFile" accept="image/*" hidden @change="openPicture">
+  </section>
+</template>
+
+<script setup>
+import { ref, computed, watch, onBeforeUnmount } from 'vue';
+import {
+  store, isOwn, doneEditing, setOwnText, setOwnShape, setOwnLetters, setOwnImage, setSkipCommon, skipsCommon,
+  useExample, useKept, exampleInUse, clearOwn
+} from '../state/store.js';
+import { plainShapes, LETTERS_AT_MOST } from '../lib/shapes.js';
+import { examples } from '../lib/examples.js';
+import { findLook } from '../lib/look.js';
+import { MAX_WORDS } from '../lib/corpus.js';
+import { readTextFile } from '../lib/files.js';
+
+const text = ref(store.own.text);
+const textFile = ref(null);
+const pictureFile = ref(null);
+const lettersField = ref(null);
+const problem = ref('');
+let timer = 0;
+let lettersTimer = 0;
+
+// Each example is shown in its own paper and ink, with its own shape
+const cards = examples.map((example) => ({
+  id: example.id,
+  name: example.name,
+  look: findLook(example.look),
+  shape: plainShapes.find((shape) => shape.id === example.shape) || null,
+  letters: example.letters || ''
+}));
+// The visitor's own texts that something else took the place of: each comes back with a tap
+const kept = computed(() => store.own.kept.map((piece) => ({
+  name: piece.title.trim() || piece.text.trim().split(/\s+/).slice(0, 3).join(' ').slice(0, 22),
+  look: findLook(piece.look) || findLook(store.look),
+  shape: piece.shape === 'letters' ? null : plainShapes.find((shape) => shape.id === piece.shape) || plainShapes[0],
+  letters: piece.letters
+})));
+const inUse = computed(() => {
+  const example = exampleInUse();
+  return example ? example.id : null;
+});
+const lettersChosen = computed(() => !store.own.image && store.own.shape === 'letters');
+
+// The cloud follows the typing, a moment after the last key
+watch(text, (value) => {
+  if (value === store.own.text) return;
+  clearTimeout(timer);
+  timer = setTimeout(() => setOwnText(value), 250);
+});
+// A file dropped on the page, or an example, arrives through the store
+watch(() => store.own.text, (value) => {
+  if (value === text.value) return;
+  clearTimeout(timer);
+  text.value = value;
+});
+
+onBeforeUnmount(() => {
+  clearTimeout(timer);
+  clearTimeout(lettersTimer);
+  if (text.value !== store.own.text) setOwnText(text.value);
+});
+
+// The Letters tile leads to the field where they are typed
+function chooseLetters() {
+  if (store.own.letters.trim()) setOwnShape('letters');
+  lettersField.value.focus();
+}
+
+function onLetters(event) {
+  const value = event.target.value;
+  clearTimeout(lettersTimer);
+  lettersTimer = setTimeout(() => setOwnLetters(value), 250);
+}
+
+const note = computed(() => {
+  if (problem.value) return problem.value;
+  const corpus = store.corpus;
+  if (!isOwn() || !corpus || !text.value.trim()) return 'The cloud is drawn as you type. Nothing leaves this page.';
+  const n = (v) => v.toLocaleString('en-US');
+  if (corpus.different > MAX_WORDS) return `${n(corpus.different)} different words. The ${n(MAX_WORDS)} most used are drawn.`;
+  return `${n(corpus.different)} different ${corpus.different === 1 ? 'word' : 'words'}.`;
+});
+
+const shapeNote = computed(() => {
+  // Only where the choice does something that cannot be seen at once
+  if (store.own.image) return `${store.own.imageName}. Pictures with a clear outline on a plain background work best.`;
+  if (store.own.shape === 'page' && !lettersChosen.value) return 'Fills the whole poster, card, mug or screen you save it as.';
+  return '';
+});
+
+async function openText(event) {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  problem.value = '';
+  try {
+    const read = await readTextFile(file);
+    text.value = read.text;
+    if (read.cut) problem.value = 'Large file. Only the beginning was used.';
+  } catch {
+    problem.value = 'Could not read that file as text.';
+  }
+}
+
+async function openPicture(event) {
+  const file = event.target.files[0];
+  event.target.value = '';
+  if (!file) return;
+  problem.value = '';
+  try {
+    await setOwnImage(file);
+  } catch {
+    problem.value = 'Could not read that file as a picture.';
+  }
+}
+</script>

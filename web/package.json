@@ -9,16 +9,20 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "test": "node src/cloud/layout/space.test.mjs"
   },
   "dependencies": {
-    "ngraph.events": "^1.4.0",
-    "ngraph.random": "^1.2.0",
-    "panzoom": "^9.4.4",
-    "query-state": "^4.3.0",
-    "rafor": "^1.0.2",
-    "simplesvg": "^0.2.0",
-    "vue": "^3.5.46"
+    "@fontsource-variable/archivo": "^5.3.0",
+    "@fontsource-variable/inconsolata": "^5.3.0",
+    "@fontsource/anton": "^5.3.0",
+    "@fontsource/archivo-narrow": "^5.3.0",
+    "@fontsource/caveat": "^5.3.0",
+    "@fontsource/jetbrains-mono": "^5.3.0",
+    "@fontsource/nunito": "^5.3.0",
+    "@fontsource/playfair-display": "^5.3.0",
+    "vue": "^3.5.46",
+    "w-gl": "^0.22.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.0",

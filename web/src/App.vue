@@ -1,322 +1,227 @@
 <template>
-  <div id="app">
-    <words-cloud-renderer></words-cloud-renderer>
+  <div class="app" :class="{ 'sheet-open': store.sheetOpen, editing: store.editing, finishing: store.finishing, dropping }" @pointerdown="closeMenus"
+    @dragenter.prevent="dropping = true" @dragover.prevent @dragleave="onDragLeave" @drop.prevent="onDrop">
+    <header class="source">
+      <label class="pick title">
+        <span class="pick-text">{{ title }}</span>
+        <select :value="store.source" aria-label="Words of" @change="onSource">
+          <optgroup label="Most used words in">
+            <option v-for="language in languages" :key="language.id" :value="language.id">{{ language.name }}</option>
+          </optgroup>
+          <optgroup label="Yours">
+            <option value="own">Your text…</option>
+          </optgroup>
+        </select>
+      </label>
+      <label class="pick" v-if="!isOwn()">
+        <span class="pick-text">{{ store.year }}</span>
+        <select :value="store.year" aria-label="Year the words were counted" @change="showLanguage(store.source, $event.target.value)">
+          <option v-for="year in years" :key="year" :value="year">{{ year }}</option>
+        </select>
+      </label>
+      <button type="button" class="link" v-else-if="!store.editing" @click="editOwn">Edit</button>
 
-    <a href='https://github.com/anvaka/common-words' class='about' title='about this website...'>?</a>
-
-    <div class='language-picker no-print' :class='{ "list-expanded": listState.expanded }'>
-      <div class='header no-select' :class='{ "context-visible": isContextVisible }'  @click='toggleList' >
-      Most used words in
-      <drop-click :selected='languages.selected' :items='languages.list'
-                  @selected='updateSelectedLanguage'>
-        <template #item='props'>
-          <option :value='props.item.extension'>{{props.item.text}}</option>
-        </template>
-      </drop-click> files
-      </div>
-
-      <div class='word-list'>
-        <div class='all-words list' :class='{ "context-visible": isContextVisible }'>
-          <a class='line' v-for='word in allWords' :key='word.place' @click.prevent='selectWord(word.text)' href='#' :title='word.text'>
-            <div class='place'>{{word.place}}</div>
-            <div class='word'>{{word.text}}</div>
-            <div class='count' align='right'>{{word.total}}</div>
-          </a>
-        </div>
-        <div class='context' :class='{ "context-visible": isContextVisible }'>
-          <div class='context-header'>
-            <a href='#' class='back-to-all' @click.prevent='closeContext'>all &rarr;&nbsp;</a>
-            <a href='#' class='context-word'  @click.prevent='toggleList'>{{sideBar.header}}</a>
-          </div>
-          <div class='list'>
-            <div class='line' v-for='line in sideBar.lines' :key='line.text'>
-              <div class='parts' :title='line.text'>
-                <span v-for='(part, index) in line.parts' :key='index' :class='{highlight: part.bold}'>{{part.text}}</span>
-              </div>
-              <div class='count'>{{line.count}}</div>
+      <nav class="links" aria-label="Page">
+        <!-- On a visitor's own cloud "Edit", beside its name, is the way in -->
+        <button type="button" class="link strong" v-if="!isOwn()" @click="editOwn">
+          <span class="wide-only">Make your own</span><span class="narrow-only">Create</span>
+        </button>
+        <details class="menu" ref="lookMenu">
+          <summary class="link">Style</summary>
+          <div class="menu-list style">
+            <h3>Colors</h3>
+            <div class="looks">
+              <button type="button" v-for="look in looks" :key="look.id" class="look" :class="{ chosen: look.id === store.look }"
+                :style="{ background: look.paper, color: look.text }" :aria-pressed="look.id === store.look"
+                @click="setStyle('look', look.id)">
+                <span>{{ look.name }}</span>
+                <span class="inks" aria-hidden="true"><i v-for="ink in look.inks" :key="ink" :style="{ background: ink }"></i></span>
+              </button>
+            </div>
+            <h3>Typeface</h3>
+            <div class="faces">
+              <button type="button" v-for="face in faces" :key="face.id" class="face" :class="{ chosen: face.id === store.face }"
+                :aria-pressed="face.id === store.face" @click="setStyle('face', face.id)">
+                <span class="face-sample" aria-hidden="true" :style="{ fontFamily: face.stack, fontWeight: face.weight }">Aa</span>
+                <span>{{ face.name }}</span>
+              </button>
+            </div>
+            <h3>Direction</h3>
+            <div class="segments" role="group" aria-label="Word direction">
+              <button type="button" v-for="run in runs" :key="run.id" :class="{ chosen: run.id === store.runs }"
+                :aria-pressed="run.id === store.runs" @click="setStyle('runs', run.id)">{{ run.name }}</button>
+            </div>
+            <div class="deal">
+              <button type="button" class="button" @click="dealAgain(1)">Shuffle</button>
+              <button type="button" class="link" :disabled="store.deal === 0" @click="dealAgain(-1)">Undo</button>
             </div>
           </div>
-        </div>
-      </div>
+        </details>
+        <button type="button" class="link" :class="{ current: store.finishing }" :aria-current="store.finishing ? 'page' : null"
+          @click="finish">Save</button>
+        <a class="link wide-only" href="https://github.com/anvaka/common-words">About</a>
+      </nav>
+    </header>
 
-      <a href='#' class='expand-list context-action' @click.prevent='toggleList' >{{listState.expanded ? 'hide list' : 'show list'}}</a>
-    </div>
+    <main class="stage">
+      <cloud-scene ref="scene" />
+      <p class="caption" v-if="caption">
+        <span class="wide-only">{{ caption.long }}</span><span class="narrow-only">{{ caption.short }}</span>
+      </p>
+      <p class="trouble" v-if="store.status === 'error'" role="alert">
+        {{ store.error }} <button type="button" class="link strong" @click="retry">Try again</button>
+      </p>
+      <p class="drop-here" aria-hidden="true">Drop a text file or a picture</p>
+    </main>
+
+    <aside class="sheet" ref="sheet">
+      <button type="button" class="grip" :aria-expanded="store.sheetOpen"
+        :aria-label="store.sheetOpen ? 'Back to the cloud' : 'Show all words'" @click="toggleSheet"
+        @pointerdown="onGripDown" @pointermove="onGripMove"></button>
+      <own-editor v-if="store.editing" />
+      <finish-panel v-else-if="store.finishing" :picture="pagePicture" @save="save" />
+      <template v-else>
+        <word-context />
+        <word-index />
+      </template>
+    </aside>
   </div>
 </template>
 
-<script>
-import appState from './state/appState.js';
-import WordsCloudRenderer from './components/WordsCloudRenderer.vue';
-import DropClick from './components/DropClick.vue';
+<script setup>
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
+import {
+  store, years, isOwn, showLanguage, editOwn, retry, setOwnText, setOwnImage, setStyle,
+  dealAgain, selectWord, finish, doneFinishing
+} from './state/store.js';
+import { languages, findLanguage } from './lib/shapes.js';
+import { looks, faces, runs } from './lib/look.js';
+import { readTextFile, isPicture } from './lib/files.js';
+import CloudScene from './components/CloudScene.vue';
+import WordContext from './components/WordContext.vue';
+import WordIndex from './components/WordIndex.vue';
+import OwnEditor from './components/OwnEditor.vue';
+import FinishPanel from './components/FinishPanel.vue';
 
-export default {
-  name: 'app',
-  components: {
-    WordsCloudRenderer,
-    DropClick,
-  },
-  data() {
-    return appState;
-  },
-  methods: {
-    updateSelectedLanguage(newLanguage) {
-      appState.updateSelected(newLanguage);
-    },
-    closeContext() {
-      this.sideBar.close();
-    },
-    toggleList(e) {
-      if (e.target.nodeName === 'SELECT') return;
+const scene = ref(null);
+const sheet = ref(null);
+const lookMenu = ref(null);
+const dropping = ref(false);
 
-      this.listState.expanded = !this.listState.expanded;
+const title = computed(() => (isOwn() ? 'Your text' : findLanguage(store.source).name));
+// While words are on their way the caption says so, in the same place
+const caption = computed(() => {
+  if (store.status === 'loading') {
+    const loading = `Loading the words of ${title.value}…`;
+    return { long: loading, short: loading };
+  }
+  if (!store.corpus) return null;
+  // A visitor's cloud is captioned with what they wrote under it
+  const written = [store.lines.title, store.lines.note].map((line) => line.trim()).filter(Boolean).join(' · ');
+  if (isOwn() && written && !store.editing) return { long: written, short: written };
+  // The words of a language are sized by use, until the visitor says otherwise
+  const changed = store.edits.length ? ', with your changes' : '';
+  return { long: store.corpus.caption + changed, short: store.corpus.shortCaption + changed };
+});
+
+function onSource(event) {
+  const value = event.target.value;
+  if (value === 'own') {
+    editOwn();
+    // Until there is a text, the select keeps saying what is on screen
+    event.target.value = store.source;
+    return;
+  }
+  // A word the visitor chose stays selected, when the other language has it too
+  showLanguage(value, store.year, undefined, true);
+}
+
+// ---- Menus, and the Esc key -----------------------------------------------------------
+
+const menus = () => [lookMenu.value].filter((menu) => menu && menu.open);
+
+// A press anywhere outside an open menu closes it
+function closeMenus(event) {
+  for (const menu of menus()) if (!menu.contains(event.target)) menu.open = false;
+}
+
+// Esc closes what is open; with nothing open it unselects the word
+function onKey(event) {
+  if (event.key !== 'Escape' || event.defaultPrevented) return;
+  const open = menus();
+  if (open.length) {
+    for (const menu of open) menu.open = false;
+    return;
+  }
+  if (event.target.closest && event.target.closest('input, textarea, select')) return;
+  if (store.finishing) doneFinishing();
+  else if (!store.editing) selectWord(-1, 'key');
+}
+
+onMounted(() => window.addEventListener('keydown', onKey));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
+
+const pagePicture = () => scene.value.pagePicture();
+
+function save(kind) {
+  if (kind === 'png') scene.value.savePNG();
+  else scene.value.saveSVG();
+}
+
+// ---- The sheet, on a phone ------------------------------------------------------------
+
+function toggleSheet() {
+  if (gripMoved) return;
+  store.sheetOpen = !store.sheetOpen;
+}
+
+// Pulling the grip up or down does the same as tapping it
+let gripStart = null;
+let gripMoved = false;
+
+function onGripDown(event) {
+  gripStart = event.clientY;
+  gripMoved = false;
+  event.target.setPointerCapture(event.pointerId);
+}
+
+function onGripMove(event) {
+  if (gripStart === null || !event.buttons && event.pointerType === 'mouse') return;
+  const moved = event.clientY - gripStart;
+  if (Math.abs(moved) < 24) return;
+  store.sheetOpen = moved < 0;
+  gripStart = null;
+  gripMoved = true;
+}
+
+// A closed sheet always shows its top
+watch(() => store.sheetOpen, (open) => {
+  if (!open && sheet.value) sheet.value.scrollTop = 0;
+});
+
+// ---- Files dropped on the page --------------------------------------------------------
+
+function onDragLeave(event) {
+  if (!event.relatedTarget) dropping.value = false;
+}
+
+async function onDrop(event) {
+  dropping.value = false;
+  const file = event.dataTransfer.files[0];
+  if (!file) {
+    const dropped = event.dataTransfer.getData('text/plain');
+    if (dropped) {
+      setOwnText(dropped);
+      editOwn();
     }
-  },
-  computed: {
-    isContextVisible() {
-      return this.sideBar.show;
-    }
-  },
-};
+    return;
+  }
+  try {
+    if (isPicture(file)) await setOwnImage(file);
+    else setOwnText((await readTextFile(file)).text);
+    editOwn();
+  } catch {
+    // Not a text and not a picture: nothing changes
+  }
+}
 </script>
-
-<style>
-:root {
-  --sidebar-width: 300px;
-  --small-sidebar-height: 70px;
-}
-
-* {
-  box-sizing: border-box;
-}
-body {
-  padding: 0;
-  margin: 0;
-  overflow: hidden;
-  font-family: Abel, sans-serif;
-}
-
-a {
-  text-decoration: none;
-}
-
-a.about {
-    position: absolute;
-    top: 0;
-    right: 0px;
-    background: #f6f9ff;
-    color: #FF4081;
-    font-size: 21px;
-    padding: 3px 10px;
-}
-
-.language-picker {
-  position: absolute;
-  display: flex;
-  flex-direction: column;
-  background: #191919;
-  height: 100%;
-  width: var(--sidebar-width);
-  box-shadow: 0 -2px 22px rgba(0,0,0,.4);
-  .header {
-    color: #999;
-    padding: 20px 10px;
-    font-size: 22px;
-    background-color: black;
-    position: relative;
-  }
-}
-
-.no-select {
-  user-select: none;
-  cursor: default;
-}
-
-.context-action {
-  position: absolute;
-  color: #999;
-  top: 4px;
-  right: 10px;
-  font-size: 12px;
-}
-
-.back-to-all {
-  color: #999;
-}
-
-.expand-list { display: none; }
-
-.word-list {
-  overflow: hidden;
-  width: 100%;
-  flex: 1;
-  position: relative;
-
-  .all-words, .context {
-    width: 100%;
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    transition: transform .25s ease;
-  }
-
-  .list {
-    overflow-y: auto;
-  }
-
-  .all-words {
-    display: flex;
-    flex-direction: column;
-
-    .line {
-      color: #999;
-      display: flex;
-      flex-direction: row;
-      justify-content: space-between;
-      align-items: center;
-      flex-shrink: 0;
-
-      .place {
-        padding: 4px 4px 0 10px;
-        font-size: 12px;
-        color: #444;
-        width: 40px;
-      }
-
-      .word {
-        font-size: 1.17em;
-        padding: 8px 0;
-        flex: 1;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-
-    }
-  }
-
-  .context {
-    transform: translate(var(--sidebar-width), 0);
-
-    left: 0;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    color: white;
-
-    .context-header {
-      margin: 0;
-      font-size: 1.17em;
-      height: var(--small-sidebar-height);
-      background-color: #111;
-      position: relative;
-      display: flex;
-      flex-shrink: 0;
-      padding: 0 10px;
-
-      a {
-        line-height: var(--small-sidebar-height);
-      }
-
-      .context-word {
-        color: white;
-        flex: 1;
-        display: block;
-      }
-    }
-
-    .line {
-      display: flex;
-      flex-direction: row;
-      justify-content: space-between;
-      border-bottom: 1px solid #333;
-      padding: 10px 0;
-      .parts {
-        padding-left: 10px;
-        overflow: hidden;
-        text-overflow: ellipsis;
-      }
-    }
-
-    .highlight {
-      color: orangered;
-    }
-  }
-
-  .count {
-    padding-right: 10px;
-  }
-
-  .context-visible {
-    transform: translate(0, 0);
-    transition: transform .25s ease;
-  }
-
-  .all-words.context-visible {
-    transform: translate(calc(-1 * var(--sidebar-width)), 0);
-  }
-}
-
-#app {
-  color: #999;
-}
-
-.scene-container {
-  position: absolute;
-  left: var(--sidebar-width);
-  top: 0;
-  bottom: 0;
-  right: 0;
-}
-
-@media print {
-  .no-print, .no-print * {
-    display: none !important;
-  }
-}
-
-@media (min-width: 670px) {
-  .line:hover {
-    background-color: #333;
-    color: white;
-  }
-}
-
-@media (max-width: 670px) {
-  .expand-list {
-    display: block;
-    height: 60px;
-  }
-  .scene-container {
-    left: 0;
-    bottom: var(--small-sidebar-height);
-  }
-
-  .list {
-    overflow-y: scroll;
-    -webkit-overflow-scrolling: touch;
-  }
-  .language-picker {
-    width: 100%;
-    height: var(--small-sidebar-height);
-    bottom: 0;
-
-    .header.context-visible {
-      display: none;
-    }
-
-    .context {
-      transform: translate(100vw, 0);
-    }
-
-    .all-words.context-visible {
-      transform: translate(-100vw, 0);
-    }
-    .context-visible {
-      transform: translate(0, 0);
-    }
-  }
-  .language-picker.list-expanded {
-    height: 100%;
-  }
-}
-
-</style>

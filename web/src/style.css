@@ -1,0 +1,842 @@
+/* One ground, no panels: the column and the cloud share the paper, a hairline between them.
+   One color, the marker, means "the selected word" and nothing else. */
+:root {
+  --paper: #ffffff;
+  --ink: #0f1720;
+  --ink-2: #44546b;
+  --muted: #5b6778;
+  --rule: #dde1e7;
+  --marker: #ffe24a;
+  --marker-ink: #0f1720;
+  --marker-pale: #fff3a6;
+  --shadow: rgba(15, 23, 32, 0.12);
+  /* A tile to choose: a little of the ink in the paper */
+  --tile: color-mix(in srgb, var(--ink) 5%, var(--paper));
+  --tile-over: color-mix(in srgb, var(--ink) 10%, var(--paper));
+
+  --column: 344px;
+  --bar: 56px;
+  --line: 21px;
+  --actions: 40px;
+  --ui: 'Archivo Variable', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --cloud: 'Archivo Narrow', 'Noto Sans', sans-serif;
+  --cloud-weight: 600;
+  --accent: #d9342b;
+  --code: 'Inconsolata Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0e1217;
+    --ink: #edf0f4;
+    --ink-2: #a9b4c3;
+    --muted: #93a0b0;
+    --rule: #262d37;
+    --marker-pale: #57501f;
+    --shadow: rgba(0, 0, 0, 0.5);
+  }
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body, #app { height: 100%; }
+html { touch-action: manipulation; }
+body {
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 15px/1.4 var(--ui);
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button, select, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+h2, h3, p, ol { margin: 0; padding: 0; }
+ol { list-style: none; }
+small { font-size: 12px; color: var(--muted); }
+b { font-weight: 650; }
+
+.narrow-only { display: none; }
+
+/* ---- The frame ------------------------------------------------------------------------ */
+
+.app {
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: var(--column) minmax(0, 1fr);
+  grid-template-rows: var(--bar) minmax(0, 1fr);
+}
+
+.source {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 16px;
+  border-right: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  min-width: 0;
+}
+
+.stage {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+.sheet {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 1px solid var(--rule);
+  background: var(--paper);
+}
+
+/* ---- What is shown, and the links ----------------------------------------------------- */
+
+/* A select that looks like its text: the real one lies over it, invisible */
+.pick {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 0;
+  color: var(--muted);
+}
+.pick-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding-right: 16px;
+  background: no-repeat right 0 center / 10px 6px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%237b8797' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+.pick.title { color: var(--ink); font-weight: 650; font-size: 18px; }
+.pick select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+  appearance: none;
+  font-size: 16px;
+}
+.pick:has(select:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+
+.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.link:hover { color: var(--ink); }
+.link.strong { color: var(--ink); font-weight: 650; }
+.link.current { color: var(--ink); }
+
+.links {
+  position: fixed;
+  top: 6px;
+  right: 12px;
+  height: 44px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  z-index: 3;
+  /* Paper under the words of the page, for when the cloud is zoomed in under them */
+  background: var(--paper);
+  border-radius: 8px;
+}
+
+.menu { position: relative; }
+.menu summary { list-style: none; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu-list {
+  position: absolute;
+  top: 46px;
+  right: 0;
+  width: 220px;
+  padding: 6px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow: 0 8px 28px var(--shadow);
+}
+.menu-list .item {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: none;
+  border: 0;
+  border-radius: 5px;
+  text-align: left;
+}
+.menu-list .item:hover { background: var(--rule); }
+
+/* How the cloud is drawn: its colors, its typeface, which way its words run */
+.menu-list.style { width: 288px; padding: 10px 10px 12px; max-height: calc(100dvh - 64px); overflow-y: auto; }
+.menu-list h3 { margin: 12px 2px 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.menu-list h3:first-child { margin-top: 2px; }
+/* The looks: each is written in its own ink on its own paper */
+.looks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+/* The typefaces: each shows its own letters */
+.faces { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.face {
+  height: 58px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--tile);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.face-sample { font-size: 24px; line-height: 30px; color: var(--ink); }
+.face:hover { background: var(--tile-over); }
+.face.chosen { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); }
+.deal { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
+.deal .button { flex: 1; }
+.deal .link { color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; font-size: 14px; }
+.deal .link:disabled { opacity: 0.4; cursor: default; }
+.look {
+  min-height: 44px;
+  padding: 0 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  font-weight: 600;
+  text-align: left;
+}
+.look:hover { border-color: var(--ink-2); }
+.look.chosen { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+/* What the cloud itself suggests comes first, and has a row to itself */
+.inks { display: flex; gap: 3px; }
+.inks i { width: 8px; height: 8px; border-radius: 50%; }
+/* One choice of a few, in one row */
+.segments {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.segments button {
+  min-height: 36px;
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  border-left: 1px solid var(--rule);
+  color: var(--ink-2);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.segments button:first-child { border-left: 0; }
+.segments button:hover { color: var(--ink); }
+.segments button.chosen { background: var(--ink); color: var(--paper); }
+
+/* ---- The cloud ------------------------------------------------------------------------ */
+
+.plate {
+  position: absolute;
+  inset: 0;
+  /* Room the page's own things take from the canvas (CSS pixels): the cloud fits in the rest */
+  --room-top: 56;
+  --room-bottom: 52;
+  --room-side: 28;
+}
+.scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  outline: none;
+  cursor: grab;
+}
+.scene:active { cursor: grabbing; }
+
+.caption {
+  position: absolute;
+  left: 12px;
+  max-width: calc(100% - 180px);
+  bottom: 8px;
+  padding: 8px 12px;
+  background: var(--paper);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.whole {
+  position: absolute;
+  right: 24px;
+  bottom: 8px;
+  min-height: 36px;
+  padding: 0 14px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 18px;
+  color: var(--ink);
+  font-size: 14px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+.whole.shown { opacity: 1; pointer-events: auto; }
+.whole:hover { border-color: var(--ink-2); }
+
+.trouble {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 10px 16px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  white-space: nowrap;
+}
+
+.drop-here {
+  position: absolute;
+  inset: 12px;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  border: 2px dashed var(--ink-2);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--paper) 86%, transparent);
+  font-size: 20px;
+  font-weight: 650;
+  pointer-events: none;
+}
+.dropping .drop-here { display: flex; }
+
+.numbers {
+  position: absolute;
+  left: 24px;
+  bottom: 44px;
+  margin: 0;
+  padding: 6px 10px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  font: 12px/1.45 var(--code);
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  pointer-events: none;
+  max-width: calc(100% - 48px);
+  min-height: calc(2.9em + 14px);
+}
+.speed {
+  position: absolute;
+  left: 24px;
+  top: 64px;
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--marker);
+  color: var(--marker-ink);
+  border: 0;
+  border-radius: 6px;
+  font-weight: 650;
+}
+.speed:disabled { opacity: 0.5; }
+
+/* ---- The selected word and its lines --------------------------------------------------- */
+
+.grip { display: none; }
+
+.context { flex-shrink: 0; border-bottom: 1px solid var(--rule); padding-bottom: 12px; }
+
+.picked {
+  height: 68px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 16px 8px 12px;
+}
+.picked-main { display: flex; align-items: center; min-width: 0; }
+.unpick {
+  flex-shrink: 0;
+  width: 40px;
+  height: 44px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: none;
+  border: 0;
+  color: var(--muted);
+}
+.unpick svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.unpick:hover { color: var(--ink); }
+.picked-word {
+  font: var(--cloud-weight) 32px/44px var(--cloud);
+  height: 44px;
+  padding: 0 6px;
+  background: var(--marker);
+  color: var(--marker-ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.picked-facts {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.picked-facts b { color: var(--ink); }
+
+/* A word that is shown but not selected: the marker is only a trace of itself */
+.preview .picked-word, .preview .line mark { background: var(--marker-pale); color: var(--ink); }
+
+/* What can be done with the word in the picture */
+.word-actions {
+  height: var(--actions);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 16px 4px 18px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.word-actions .choice { height: 32px; padding: 0 11px; display: inline-flex; align-items: center; gap: 6px; }
+.word-actions .choice:disabled { opacity: 0.4; cursor: default; }
+.word-actions .choice.accent i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.word-actions .link {
+  margin-left: auto; min-height: 32px; font-size: 13px; color: var(--ink-2);
+  text-decoration: underline; text-underline-offset: 2px;
+}
+.word-actions span + .choice { margin-left: 4px; }
+
+.lines { height: calc(10 * var(--line)); overflow: hidden; }
+.line {
+  height: var(--line);
+  display: grid;
+  /* The word starts at the same place on every line */
+  grid-template-columns: 37% auto minmax(0, 1fr) auto;
+  font: 400 13.5px/21px var(--code);
+  white-space: pre;
+  color: var(--ink-2);
+}
+.before {
+  display: flex;
+  justify-content: flex-end;
+  overflow: hidden;
+  /* What does not fit fades out at the outer edge */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 18px);
+  mask-image: linear-gradient(to right, transparent, #000 18px);
+}
+.before span { flex-shrink: 0; }
+.line mark {
+  background: var(--marker);
+  color: var(--marker-ink);
+  font-weight: 700;
+}
+.after {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to left, transparent, #000 18px);
+  mask-image: linear-gradient(to left, transparent, #000 18px);
+}
+.times {
+  min-width: 72px;
+  padding: 0 16px 0 8px;
+  text-align: right;
+  font: 400 13px/21px var(--ui);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+/* ---- All words ------------------------------------------------------------------------ */
+
+.index { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+.find {
+  flex-shrink: 0;
+  border-bottom: 1px solid var(--rule);
+  background: var(--paper);
+}
+.find input {
+  width: 100%;
+  height: 46px;
+  padding: 0 16px;
+  border: 0;
+  background: none;
+  /* 16px: a smaller field makes iOS zoom the page when it is tapped */
+  font-size: 16px;
+  outline-offset: -2px;
+}
+.find input::placeholder { color: var(--muted); }
+
+.rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 12px; }
+.row {
+  position: relative;
+  width: 100%;
+  height: 28px;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 0 16px 0 0;
+  background: none;
+  border: 0;
+  text-align: left;
+  outline-offset: -2px;
+}
+/* As long as the word is used */
+.row::after {
+  content: '';
+  position: absolute;
+  left: 44px;
+  bottom: 0;
+  height: 1px;
+  width: calc(var(--share) * (100% - 60px));
+  min-width: 2px;
+  background: var(--ink-2);
+}
+.rank {
+  padding-right: 12px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.row .word { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; }
+.row .word span { padding: 1px 3px; margin-left: -3px; }
+.row .count { padding-left: 10px; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+@media (hover: hover) {
+  .row:hover .word span { background: var(--marker-pale); }
+}
+.row.chosen .word span { background: var(--marker); color: var(--marker-ink); }
+/* What the maker did with the word */
+.row.accent .word span { color: var(--accent); }
+.row.chosen.accent .word span { color: var(--marker-ink); box-shadow: inset 0 -3px 0 var(--accent); }
+.row.out .word span { text-decoration: line-through; color: var(--muted); }
+.row .resized { margin-left: 6px; font-style: normal; font-size: 12px; font-weight: 400; color: var(--muted); }
+.nothing { padding: 12px 16px; color: var(--muted); font-size: 14px; }
+
+/* ---- Your own text -------------------------------------------------------------------- */
+
+.editor {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 16px 20px;
+}
+.editor-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.editor h2 { font-size: 18px; font-weight: 650; }
+.editor h3 { font-size: 13px; font-weight: 600; color: var(--ink-2); margin-top: 8px; }
+.editor textarea {
+  flex: 1 1 200px;
+  min-height: 140px;
+  width: 100%;
+  resize: none;
+  padding: 10px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  font: 400 16px/1.4 var(--code);
+}
+.editor textarea::placeholder { color: var(--muted); }
+.note { color: var(--muted); font-size: 13px; min-height: 18px; }
+.note.with-link { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
+.note-links { display: flex; gap: 14px; flex-shrink: 0; }
+.note .link { min-height: 28px; font-size: 13px; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+
+.examples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.example {
+  height: 62px;
+  padding: 0 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.example svg { height: 24px; max-width: 44px; }
+.example-letters { font: 900 22px/24px var(--ui); height: 24px; }
+.example:hover { border-color: var(--ink-2); }
+.example.chosen { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+
+.button {
+  min-height: 44px;
+  padding: 0 14px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+}
+.button:hover { border-color: var(--ink-2); }
+.button.primary { background: var(--ink); border-color: var(--ink); color: var(--paper); font-weight: 650; }
+.button.primary:hover { border-color: var(--ink); opacity: 0.88; }
+
+.check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.check input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+
+.shapes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.shape {
+  height: 62px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: var(--tile);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.shape svg { height: 24px; max-width: 40px; fill: var(--ink-2); }
+.shape-letters { font: 900 20px/24px var(--ui); height: 24px; }
+.shape:hover { background: var(--tile-over); }
+.shape.chosen { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); }
+.shape.chosen svg { fill: var(--ink); }
+
+.letters { display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-size: 14px; white-space: nowrap; }
+.letters input {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  font-size: 16px;
+  font-weight: 650;
+}
+.letters input::placeholder { color: var(--muted); font-weight: 400; }
+.letters.chosen input { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+
+/* ---- A page to save or send ------------------------------------------------------------ */
+
+/* The proof lies on a ground a little darker than the paper, so that the page has edges */
+.proof {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  padding: 68px 40px 36px;
+  background: color-mix(in srgb, var(--paper) 88%, var(--ink));
+}
+.proof canvas { display: block; box-shadow: 0 2px 6px var(--shadow), 0 18px 48px var(--shadow); }
+/* A cloud with no page: the squares say that nothing is behind it */
+.proof.bare canvas {
+  box-shadow: none;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--ink) 9%, var(--paper)) 0% 25%, var(--paper) 0% 50%) 0 0 / 20px 20px;
+}
+/* The page's own links stand on the ground of the proof */
+.finishing .links { background: none; }
+.finishing .caption, .finishing .whole { display: none; }
+
+.formats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.format { height: 66px; }
+/* Every little page stands in a box of one height, so the names under them line up */
+.page-box { height: 26px; display: grid; place-items: center; }
+.page-icon { display: block; background: var(--ink-2); border-radius: 1px; }
+.page-icon.bare { width: 24px; height: 24px; background: none; border: 2px dashed var(--ink-2); border-radius: 50%; }
+.format.chosen .page-icon { background: var(--ink); }
+.format.chosen .page-icon.bare { background: none; border-color: var(--ink); }
+.choice {
+  padding: 6px 12px; border: 1px solid var(--rule); border-radius: 999px; background: none; color: var(--ink-2);
+  font: inherit; font-size: 13px; cursor: pointer;
+}
+.choice.chosen { border-color: var(--ink); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.finish-save { display: flex; align-items: center; gap: 8px; }
+.finish-save .button { flex: 1; }
+/* The order button keeps its place and size while its words change, and when it becomes a link */
+a.button { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; color: inherit; }
+/* Two lines at the most: nothing under it moves when it says something else */
+.order-note { min-height: 36px; }
+
+.field {
+  width: 100%;
+  min-width: 0;
+  height: 44px;
+  flex-shrink: 0;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  font-size: 16px;
+}
+.field::placeholder { color: var(--muted); }
+.field:disabled { opacity: 0.45; }
+.title-field { font-weight: 650; }
+.link-row { display: flex; gap: 6px; }
+.link-row .field { flex: 1; color: var(--ink-2); font-size: 14px; }
+.button:disabled { opacity: 0.45; cursor: default; }
+
+/* ---- A phone: the cloud on top, the word and its lines in a sheet below ---------------- */
+
+@media (max-width: 759px) {
+  :root {
+    --bar: 48px;
+    /* The grip, the word, what can be done with it, ten lines and a little air */
+    --rest: calc(18px + 60px + var(--actions) + 10 * var(--line) + 10px + env(safe-area-inset-bottom));
+  }
+  .wide-only { display: none; }
+  .narrow-only { display: inline; }
+
+  .app {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--bar) minmax(0, 1fr) var(--rest);
+  }
+  .source { grid-column: 1; border-right: 0; padding: 0 10px; gap: 10px; }
+  /* When room runs out it is the title that is cut, never the year */
+  .pick:not(.title) { flex-shrink: 0; }
+  /* Above the sheet, which the choices of style come up over */
+  .links { position: static; z-index: 5; height: auto; margin-left: auto; padding: 0; gap: 12px; background: none; }
+  /* The choices of style come up from below, over the sheet: the cloud they change stays in sight */
+  .menu-list.style {
+    position: fixed;
+    z-index: 6;
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: calc(8px + env(safe-area-inset-bottom));
+    width: auto;
+    /* As tall as the sheet at rest and the caption over it: no part of the cloud is covered */
+    max-height: calc(var(--rest) + 22px);
+  }
+  .menu-list h3 { margin-top: 10px; }
+  .look { min-height: 40px; }
+  .deal { margin-top: 10px; }
+  .deal .button { min-height: 40px; }
+  .looks { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+  .look .inks { display: none; }
+  .look { justify-content: center; padding: 0 2px; font-size: 12px; }
+  .faces { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .face { height: 52px; font-size: 11px; }
+  .stage { grid-column: 1; grid-row: 2; }
+  .plate { --room-top: 10; --room-bottom: 30; --room-side: 10; }
+  .caption { left: 0; right: 0; max-width: none; bottom: 0; padding: 4px 12px; border-radius: 0; font-size: 12px; text-align: center; }
+  .whole { right: 10px; bottom: 36px; }
+
+  .sheet {
+    position: fixed;
+    z-index: 4;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: calc(100dvh - var(--bar));
+    border-right: 0;
+    border-top: 1px solid var(--rule);
+    border-radius: 14px 14px 0 0;
+    box-shadow: 0 -6px 24px var(--shadow);
+    overflow: hidden;
+    transform: translateY(calc(100% - var(--rest)));
+    transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .sheet-open .sheet { transform: none; overflow-y: auto; overscroll-behavior: contain; }
+
+  .grip {
+    display: block;
+    flex-shrink: 0;
+    width: 100%;
+    height: 18px;
+    padding: 0;
+    background: none;
+    border: 0;
+    touch-action: none;
+    position: relative;
+  }
+  /* The grip is thin to the eye and tall to the finger */
+  .grip::before { content: ''; position: absolute; left: 0; right: 0; top: -12px; bottom: -14px; }
+  .grip::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 7px;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 2px;
+    background: var(--rule);
+  }
+
+  .picked { height: 60px; }
+  .context { padding-bottom: 10px; }
+  .index { flex: none; display: block; }
+  .find { position: sticky; top: 0; z-index: 1; }
+  .rows { overflow: visible; }
+  .row { height: 44px; }
+  .editor { flex: none; overflow: visible; }
+  .proof { padding: 16px 16px 20px; }
+  .finish { gap: 8px; padding-top: 4px; }
+  /* All six in one row, so that the buttons under them are in sight while the sheet is at rest */
+  .formats { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .format { height: 58px; font-size: 11px; }
+  .editor textarea { flex: none; height: 200px; }
+}
+
+/* A short phone: six lines at rest, the other four when the sheet is pulled up */
+@media (max-width: 759px) and (max-height: 700px) {
+  :root { --rest: calc(18px + 60px + var(--actions) + 6 * var(--line) + 10px + env(safe-area-inset-bottom)); }
+  .app:not(.sheet-open) .lines { height: calc(6 * var(--line)); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet, .whole { transition: none; }
+}
+
+@media print {
+  .source, .sheet, .whole, .caption { display: none; }
+}
