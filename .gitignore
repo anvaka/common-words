@@ -36,3 +36,6 @@ jspm_packages
 
 # Optional REPL history
 .node_repl_history
+
+# Words extracted from BigQuery by data-extract/extract_words.js
+data-extract/out
