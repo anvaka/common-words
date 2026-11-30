@@ -8,8 +8,30 @@ GitHub repositories. Results are presented as word clouds and text:
 
 ![demo](https://raw.githubusercontent.com/anvaka/common-words/master/docs/main_screen.png)
 
+In 2026 the index got a second snapshot, from the end of 2022, which is when the public
+data set was last updated. The website can switch between the two years. Every language
+is drawn in the shape of its logo:
+
+![word clouds of several languages](https://raw.githubusercontent.com/anvaka/common-words/master/docs/clouds.jpg)
+
 Below is description of hows and whys. If you want to explore visualizations -
 please click here: [common words](https://anvaka.github.io/common-words/#?lang=js).
+
+# Make your own
+
+The website can also make a word cloud from any text: a poem, a speech, a letter. Pick a
+shape (a heart, a star, a tree, letters, your own picture), colors and a typeface. Click
+a word to make it larger or smaller, to color it or to remove it.
+
+![make your own word cloud](https://raw.githubusercontent.com/anvaka/common-words/master/docs/make_your_own.png)
+
+The result can be saved as a picture (PNG or SVG) sized for a poster, a card, a phone lock
+screen or a mug, shared as a link, or ordered as a print:
+
+![save or share](https://raw.githubusercontent.com/anvaka/common-words/master/docs/save.png)
+
+Your text stays in your browser: a shared link holds the text itself. Only ordering a
+print sends a picture of the cloud to the print shop.
 
 # Tidbits
 
@@ -23,8 +45,8 @@ Java code was the winner with `127` words out of `966` coming from license text:
 ![lots of license in Java](https://raw.githubusercontent.com/anvaka/common-words/master/docs/java-license.png)
   * In fact it was so overwhelming that I decided to filter out license text.
 
-* `Lua` is the only programming language that has a swear word in top 1,000. [Can you find it?](https://anvaka.github.io/common-words/#?lang=lua)
-* In `Go` [`err` is as popular as `return`](https://anvaka.github.io/common-words/#?lang=go).
+* `Lua` is the only programming language that has a swear word in top 1,000. [Can you find it?](https://anvaka.github.io/common-words/#?lang=lua&year=2016)
+* In `Go` [`err` is as popular as `return`](https://anvaka.github.io/common-words/#?lang=go&year=2016).
 Here is [why](https://twitter.com/anvaka/status/813505093458767873).
 
 If you find more interesting discoveries - please let me know. I'd be happy to include them here.
@@ -116,6 +138,10 @@ there may be cases where results are slightly skewed.
 to the amazing people who work on it.
 
 ## How are word clouds rendered?
+
+> **2026 update.** This section and the next one describe the first version of the
+> website, from 2016 ([its code](https://github.com/anvaka/common-words/tree/16c3dcc)).
+> The website was rebuilt since then, see [how it works now](#how-does-it-work-now).
 
 At the heart of word clouds lies very simple algorithm:
 
@@ -216,7 +242,7 @@ All these feature are implemented by [panzoom](https://github.com/anvaka/panzoom
 I'm using [vue.js](https://vuejs.org/) as my rendering framework. Mostly because it's very simple and fast.
 Single file components and hot reload make it fast to develop in.
 
-The entire application state is stored in a [single object](https://github.com/anvaka/common-words/blob/master/web/src/state/appState.js)
+The entire application state is stored in a [single object](https://github.com/anvaka/common-words/blob/16c3dcc/web/src/state/appState.js)
 and individual language files are loaded when user selects corresponding element from a drop down.
 
 As my message dispatcher I'm using [ngraph.events](https://github.com/anvaka/ngraph.events), a
@@ -227,7 +253,29 @@ selected language in the query string.
 
 ![query state](https://raw.githubusercontent.com/anvaka/common-words/master/docs/query-state.gif)
 
+## How does it work now?
+
+The 2026 version lays the words out in the browser, every time a cloud is opened or
+changed. That is what makes it possible to build a cloud from your own text, and to
+resize or remove a single word.
+
+* The idea of the layout is the same as before: index the free space, not the occupied
+one. The index is now a table that tells, for every pixel, the side of the largest free
+square that starts there. Placing a word only ever shrinks these squares, and only near
+the word, so the table is repaired locally. The code is in
+[web/src/cloud/layout](https://github.com/anvaka/common-words/tree/master/web/src/cloud/layout).
+* Each word is placed once, sized by how often it is used. The room that is left is then
+filled with smaller copies of the same words, which gives the shape its edge.
+* The words are drawn with WebGL, using [w-gl](https://github.com/anvaka/w-gl): one
+rectangle per word, all of them in one draw call. When the camera comes to rest, the
+words on the screen are drawn again by the browser at their exact size, so the text
+stays sharp at any zoom.
+* The website is built with [Vue 3](https://vuejs.org/) and [Vite](https://vite.dev/).
+
 # Tools summary
+
+These are the tools of the 2016 version:
+
 
 * https://github.com/anvaka/query-state - allow storing application state in
 the query string. Supports bidirectional updates: `query string <-> application state`
