@@ -46,12 +46,15 @@
     <!-- Always ten lines tall, so that nothing below moves when the word changes -->
     <ol class="lines" v-if="word">
       <li v-for="n in 10" :key="n" class="line" :title="lines[n - 1] ? lines[n - 1].text : null">
-        <template v-if="lines[n - 1]">
+        <!-- A line that was read somewhere a browser can go is a link to that place -->
+        <component :is="lines[n - 1].link ? 'a' : 'div'" v-if="lines[n - 1]" class="line-parts"
+          :class="{ plain: !lines[n - 1].word }" :href="lines[n - 1].link" :target="lines[n - 1].link ? '_blank' : null"
+          :rel="lines[n - 1].link ? 'noopener' : null">
           <span class="before"><span>{{ lines[n - 1].before }}</span></span>
           <mark>{{ lines[n - 1].word }}</mark>
           <span class="after">{{ lines[n - 1].after }}</span>
           <span class="times">{{ lines[n - 1].times }}</span>
-        </template>
+        </component>
       </li>
     </ol>
     <div class="lines" v-else></div>
@@ -84,10 +87,11 @@ const unit = computed(() => {
 // Every line is cut at the word, so that the word stands in one column down the lines
 const lines = computed(() => {
   if (!word.value) return [];
-  return word.value.lines.map(([text, count]) => {
+  return word.value.lines.map(([text, count, link]) => {
     const parts = cutAtWord(text, word.value.text);
     return {
       text,
+      link: link || null,
       before: parts.before,
       word: parts.word,
       after: parts.after,

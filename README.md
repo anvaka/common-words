@@ -33,6 +33,34 @@ screen or a mug, shared as a link, or ordered as a print:
 Your text stays in your browser: a shared link holds the text itself. Only ordering a
 print sends a picture of the cloud to the print shop.
 
+## A cloud of a repository
+
+Paste the address of a repository on GitHub instead of a text, and the website reads the
+repository. It can draw four things: the words of its **code**, of its **docs**, of its
+**commit** messages, and the **people** who wrote it, sized by commits. The cloud takes
+the shape of the language the repository is written in. Click a word to see the lines it
+is used in; each line is a link to its place on GitHub.
+
+![the words of rust-analyzer](https://raw.githubusercontent.com/anvaka/common-words/master/docs/repository.png)
+
+A repository also has a link of its own:
+[`#?repo=rust-lang/rust-analyzer`](https://anvaka.github.io/common-words/#?repo=rust-lang/rust-analyzer),
+[`#?repo=facebook/react&read=people`](https://anvaka.github.io/common-words/#?repo=facebook/react&read=people)
+(`read` is `code`, `docs`, `log` or `people`).
+
+The code is counted the way the languages were: lines shorter than 120 characters, no
+license text, case sensitive. Nothing is stored anywhere: your browser reads the
+repository from GitHub each time.
+
+### Private code
+
+A repository that is not on GitHub, or not public, can be read too: drop its folder on the
+page. The folder is read where it is, by the page itself, and nothing of it is sent
+anywhere: no server ever sees the code, and there is no server to see it. If the folder
+is a git repository, the website reads the files of its newest commit and its history
+straight from the `.git` directory, so files that git ignores are left out and commits
+and people can be drawn too. Any other folder is read as the files that are in it.
+
 # Tidbits
 
 * I store the most common words from many different programming languages as part of this
@@ -270,6 +298,16 @@ filled with smaller copies of the same words, which gives the shape its edge.
 rectangle per word, all of them in one draw call. When the camera comes to rest, the
 words on the screen are drawn again by the browser at their exact size, so the text
 stays sharp at any zoom.
+* A repository is read by the page itself, with git's own protocol, and is never cloned.
+The page asks GitHub for the list of files without their contents, then for the contents
+of the files that are code or docs, and for commits without their files. A large
+repository is read in part: files are taken by chance until there is about 24 MB of code.
+A browser may not talk to github.com directly, so the requests go through a small proxy
+that passes them on. A folder that is dropped on the page is read from its `.git`
+directory: an object is found in the index of a pack and unpacked from its place in the
+pack file, so a pack of several gigabytes is as good as a small one. The reader is in
+[web/src/lib/git](https://github.com/anvaka/common-words/tree/master/web/src/lib/git) and
+[web/src/lib/repo](https://github.com/anvaka/common-words/tree/master/web/src/lib/repo).
 * The website is built with [Vue 3](https://vuejs.org/) and [Vite](https://vite.dev/).
 
 # Tools summary

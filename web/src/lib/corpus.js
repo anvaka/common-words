@@ -2,14 +2,16 @@
 // each word the lines it is used in. The words of a programming language (counted ahead of
 // time) and the words of a visitor's own text become the same thing here.
 //
-// {title, caption, shortCaption, unit, words: [{text, weight, lines: [[line, count], ...]}]}, the most
-// used word first; `unit` is what a weight counts ("uses").
+// {title, caption, shortCaption, unit, words: [{text, weight, lines: [[line, count, link], ...]}]},
+// the most used word first; `unit` is what a weight counts ("uses"). A line that was read
+// somewhere a browser can go has a `link` to that place.
 
 import { commonWords } from './commonWords.js';
+import { wordCounter } from './count.js';
 
 // What one cloud can hold: the words are drawn once into a texture of a fixed size
 export const MAX_WORDS = 1500;
-const LINES_PER_WORD = 10;
+export const LINES_PER_WORD = 10;
 const WORD = /[\p{L}\p{N}_]+/gu;
 
 export function languageCorpus(language, year, list) {
@@ -36,71 +38,37 @@ function sameLinesTogether(context) {
   return [...lines].sort((a, b) => b[1] - a[1]).slice(0, LINES_PER_WORD);
 }
 
+/** The words of a line of prose, as they are written; a number is not a word */
+export function proseWords(line) {
+  return (line.match(WORD) || []).filter((form) => !/^[\d_]+$/.test(form));
+}
+
 /**
  * Counts the words of a text. Upper and lower case count as one word, shown the way it is
  * written most often. With `skipCommon`, the most common English words are left out.
  */
 export function textCorpus(text, { skipCommon = true } = {}) {
-  // word in lower case -> {count, forms: how it is written -> count}
-  const counts = new Map();
-  let total = 0;
-  for (const match of text.matchAll(WORD)) {
-    const form = match[0];
-    if (/^[\d_]+$/.test(form)) continue;
-    const key = form.toLowerCase();
-    if (skipCommon && commonWords.has(key)) continue;
-    let entry = counts.get(key);
-    if (!entry) counts.set(key, entry = { count: 0, forms: new Map() });
-    entry.count++;
-    entry.forms.set(form, (entry.forms.get(form) || 0) + 1);
-    total++;
-  }
-
-  const top = [...counts].sort((a, b) => b[1].count - a[1].count || (a[0] < b[0] ? -1 : 1)).slice(0, MAX_WORDS);
-  const words = new Map();
-  for (const [key, entry] of top) {
-    let text = key, most = 0;
-    for (const [form, count] of entry.forms) if (count > most) { most = count; text = form; }
-    words.set(key, { text, weight: entry.count, lines: [] });
-  }
-
-  // The lines of each word: the same line written several times counts once, with its count
-  const lineCounts = new Map();
-  for (const line of linesOf(text)) lineCounts.set(line, (lineCounts.get(line) || 0) + 1);
-  for (const [line, count] of lineCounts) {
-    const seen = new Set();
-    for (const match of line.matchAll(WORD)) {
-      const key = match[0].toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const word = words.get(key);
-      if (!word) continue;
-      word.lines.push([line, count]);
-      if (word.lines.length > 64) keepBest(word.lines);
-    }
-  }
-  for (const word of words.values()) keepBest(word.lines);
-
-  const list = [...words.values()];
+  const counter = wordCounter({ wordsOf: proseWords, fold: true, skip: skipCommon ? commonWords : null });
+  for (const line of linesOf(text)) counter.line(line);
+  const { words, total, different } = counter.result(MAX_WORDS, LINES_PER_WORD);
+  // A visitor's text is nowhere but here: its lines have no link
+  for (const word of words) word.lines = word.lines.map(([line, count]) => [line, count]);
   return {
     title: 'Your text',
     unit: 'times',
-    caption: list.length === 1 ? 'The one word of your text' : `The ${list.length.toLocaleString('en-US')} most used words of your text, sized by use`,
+    caption: words.length === 1 ? 'The one word of your text' : `The ${words.length.toLocaleString('en-US')} most used words of your text, sized by use`,
     shortCaption: 'The words of your text, sized by use',
-    words: list,
+    words,
     total,
-    different: counts.size
+    different
   };
 }
 
-function keepBest(lines) {
-  // Array.sort is stable: lines used equally often stay in the order of the text
-  lines.sort((a, b) => b[1] - a[1]);
-  if (lines.length > LINES_PER_WORD) lines.length = LINES_PER_WORD;
-}
+// The longest piece of prose that is still one line under the cloud
+const PIECE = 400;
 
-// Lines of the text. A very long line (a paragraph of prose) is cut into sentences.
-function* linesOf(text) {
+/** Lines of a text. A very long line (a paragraph of prose) is cut into sentences. */
+export function* linesOf(text) {
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
     if (!line) continue;
@@ -110,8 +78,15 @@ function* linesOf(text) {
     }
     // (No lookbehind here: older Safari cannot read a script that has one)
     for (const sentence of line.match(/[^.!?…]+[.!?…]*\s*/g) || [line]) {
-      const part = sentence.trim();
-      if (part) yield part.length > 400 ? part.slice(0, 400) : part;
+      let part = sentence.trim();
+      // A sentence without an end is cut between its words
+      while (part.length > PIECE) {
+        const space = part.lastIndexOf(' ', PIECE);
+        const cut = space > 0 ? space : PIECE;
+        yield part.slice(0, cut);
+        part = part.slice(cut).trim();
+      }
+      if (part) yield part;
     }
   }
 }

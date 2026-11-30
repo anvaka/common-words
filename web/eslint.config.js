@@ -10,4 +10,17 @@ export default [
       globals: globals.browser,
     },
   },
+  {
+    // The tests run in Node, and the reader of repositories in a worker
+    files: ['**/*.test.mjs'],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
+  {
+    files: ['src/lib/repo/worker.js'],
+    languageOptions: {
+      globals: globals.worker,
+    },
+  },
 ];

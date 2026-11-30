@@ -5,17 +5,31 @@
       <button type="button" class="button primary" @click="doneEditing">Done</button>
     </div>
 
-    <textarea v-model="text" spellcheck="false" aria-label="Your text"
-      placeholder="Paste or type anything here: a letter, a speech, a README, a chapter, your notes."></textarea>
+    <textarea v-model="text" spellcheck="false" aria-label="Your text" :class="{ address: repo }"
+      placeholder="Paste or type anything here: a letter, a speech, a chapter, your notes. Or the address of a repository on GitHub. Or drop a folder of code on the page."></textarea>
+    <!-- How far the reading of a repository is: always there, so that nothing below moves -->
+    <div class="reading" v-if="repo" :class="{ busy: repo.status === 'reading' }" aria-hidden="true">
+      <i :class="{ unknown: progress === null }" :style="progress === null ? null : { transform: `scaleX(${progress})` }"></i>
+    </div>
     <p class="note with-link" role="status">
       <span>{{ note }}</span>
       <span class="note-links">
         <button type="button" class="link" v-if="text" @click="clearOwn">Clear</button>
         <button type="button" class="link" @click="textFile.click()">Open a file</button>
+        <button type="button" class="link" v-if="canChooseFolder" @click="openFolderOfCode">Open a folder</button>
       </span>
     </p>
 
-    <label class="check">
+    <!-- A repository can be read several ways -->
+    <template v-if="repo">
+      <div class="segments" role="group" aria-label="What is read of the repository">
+        <button type="button" v-for="reading in readings" :key="reading.id" :class="{ chosen: reading.id === store.own.read }"
+          :aria-pressed="reading.id === store.own.read" :disabled="repo.facts.has && repo.facts.has[reading.id] === false"
+          @click="setOwnRead(reading.id)">{{ reading.name }}</button>
+      </div>
+      <p class="note read-note" :class="{ busy: repo.status === 'reading' }">{{ readNote }}</p>
+    </template>
+    <label class="check" v-else>
       <input type="checkbox" :checked="skipsCommon()" @change="setSkipCommon($event.target.checked)">
       <span>Leave out common words <small>the, and, of…</small></span>
     </label>
@@ -47,6 +61,12 @@
 
     <h3>Shape</h3>
     <div class="shapes">
+      <!-- A repository comes in the shape of the language it is written in -->
+      <button type="button" class="shape" v-if="repo" :class="{ chosen: logoChosen }" :aria-pressed="logoChosen"
+        @click="setOwnShape('logo')">
+        <span class="shape-letters" aria-hidden="true" :style="lettersSize">{{ language ? language.letters : '{ }' }}</span>
+        <span>Language</span>
+      </button>
       <button type="button" v-for="shape in plainShapes" :key="shape.id" class="shape"
         :class="{ chosen: !store.own.image && store.own.shape === shape.id }"
         :aria-pressed="!store.own.image && store.own.shape === shape.id" @click="setOwnShape(shape.id)">
@@ -81,8 +101,10 @@
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import {
   store, isOwn, doneEditing, setOwnText, setOwnShape, setOwnLetters, setOwnImage, setSkipCommon, skipsCommon,
-  useExample, useKept, exampleInUse, clearOwn
+  setOwnRead, setOwnFolder, useExample, useKept, exampleInUse, clearOwn
 } from '../state/store.js';
+import { repoOf, readings } from '../lib/repo/index.js';
+import { canChooseFolder, chooseFolder, openFolder } from '../lib/repo/folder.js';
 import { plainShapes, LETTERS_AT_MOST } from '../lib/shapes.js';
 import { examples } from '../lib/examples.js';
 import { findLook } from '../lib/look.js';
@@ -106,17 +128,35 @@ const cards = examples.map((example) => ({
   letters: example.letters || ''
 }));
 // The visitor's own texts that something else took the place of: each comes back with a tap
-const kept = computed(() => store.own.kept.map((piece) => ({
-  name: piece.title.trim() || piece.text.trim().split(/\s+/).slice(0, 3).join(' ').slice(0, 22),
-  look: findLook(piece.look) || findLook(store.look),
-  shape: piece.shape === 'letters' ? null : plainShapes.find((shape) => shape.id === piece.shape) || plainShapes[0],
-  letters: piece.letters
-})));
+const kept = computed(() => store.own.kept.map((piece) => {
+  // A repository is called by its name, and stands in its braces
+  const repo = repoOf(piece.text);
+  const typed = piece.shape === 'letters' || piece.shape === 'logo';
+  return {
+    name: piece.title.trim() || (repo ? repo.split('/')[1] : piece.text.trim().split(/\s+/).slice(0, 3).join(' ')).slice(0, 22),
+    look: findLook(piece.look) || findLook(store.look),
+    shape: typed ? null : plainShapes.find((shape) => shape.id === piece.shape) || plainShapes[0],
+    letters: piece.shape === 'logo' ? '{ }' : piece.letters
+  };
+}));
 const inUse = computed(() => {
   const example = exampleInUse();
   return example ? example.id : null;
 });
 const lettersChosen = computed(() => !store.own.image && store.own.shape === 'letters');
+
+// The repository that the text is the address of, when one is there
+const repo = computed(() => (store.repo && store.repo.status !== 'missing' ? store.repo : null));
+const language = computed(() => (repo.value && repo.value.facts.language) || null);
+const logoChosen = computed(() => !store.own.image && store.own.shape === 'logo');
+// The letters of a language are as large as the tile has room for: JS, or SVELTE
+const lettersSize = computed(() => ({ fontSize: Math.min(20, 54 / (language.value ? language.value.letters.length : 3)) + 'px' }));
+// How much of it has arrived, 0 to 1; null while nobody knows
+const progress = computed(() => {
+  if (!repo.value || repo.value.status !== 'reading') return 0;
+  const news = repo.value.progress;
+  return news ? news.share : null;
+});
 
 // The cloud follows the typing, a moment after the last key
 watch(text, (value) => {
@@ -149,13 +189,43 @@ function onLetters(event) {
   lettersTimer = setTimeout(() => setOwnLetters(value), 250);
 }
 
+const n = (value) => value.toLocaleString('en-US');
+
 const note = computed(() => {
   if (problem.value) return problem.value;
+  if (store.repo && store.repo.status === 'missing') return `No public repository at github.com/${store.repo.name}.`;
+  if (repo.value) return repoNote(repo.value);
   const corpus = store.corpus;
   if (!isOwn() || !corpus || !text.value.trim()) return 'The cloud is drawn as you type. Nothing leaves this page.';
-  const n = (v) => v.toLocaleString('en-US');
   if (corpus.different > MAX_WORDS) return `${n(corpus.different)} different words. The ${n(MAX_WORDS)} most used are drawn.`;
   return `${n(corpus.different)} different ${corpus.different === 1 ? 'word' : 'words'}.`;
+});
+
+// What the page is doing with the repository, or what it found there
+function repoNote({ name, local, status, facts }) {
+  if (status === 'error') return store.error;
+  if (status === 'reading') return local ? `Reading ${name} on this computer…` : `Reading ${name} from GitHub…`;
+  // A folder is read where it is: nothing of it left the page
+  return `${n(facts.files)} ${facts.files === 1 ? 'file' : 'files'}${facts.language ? ' · ' + facts.language.name : ''}${local ? ' · read on this computer' : ''}`;
+}
+
+// What is arriving; then, what the words on screen were counted in
+const readNote = computed(() => {
+  const corpus = store.corpus;
+  if (!repo.value) return '';
+  if (repo.value.status === 'reading') {
+    const news = repo.value.progress;
+    return news ? `${news.text}  ${news.path}` : '';
+  }
+  if (repo.value.status !== 'ready' || !isOwn() || !corpus || !corpus.repo) return '';
+  const { facts } = repo.value;
+  const words = `${n(corpus.different)} different ${store.own.read === 'people' ? 'people' : 'words'}`;
+  const drawn = corpus.different > MAX_WORDS ? `; the ${n(MAX_WORDS)} ${store.own.read === 'people' ? 'most active' : 'most used'} are drawn` : '';
+  // Of the files there are numbers; the rest was read in the commits
+  const part = facts.code && (store.own.read === 'code' || store.own.read === 'docs') ? facts[store.own.read] : null;
+  if (part && part.files < part.of) return `${words} in ${n(part.files)} of its ${n(part.of)} files, taken by chance${drawn}.`;
+  if (part) return `${words} in ${n(part.files)} ${part.files === 1 ? 'file' : 'files'}${drawn}.`;
+  return `${words} in ${facts.wholeHistory ? 'all' : 'the last'} ${n(facts.commits)} commits${drawn}.`;
 });
 
 const shapeNote = computed(() => {
@@ -164,6 +234,12 @@ const shapeNote = computed(() => {
   if (store.own.shape === 'page' && !lettersChosen.value) return 'Fills the whole poster, card, mug or screen you save it as.';
   return '';
 });
+
+// A folder of code, chosen where the browser lets one be chosen
+async function openFolderOfCode() {
+  const folder = await chooseFolder();
+  if (folder) setOwnFolder(openFolder(folder));
+}
 
 async function openText(event) {
   const file = event.target.files[0];

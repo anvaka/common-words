@@ -4,9 +4,10 @@
 // `deal` say how the cloud is drawn, and `edits` what was changed about single words of a
 // language (see lib/edits.js). `card` holds a visitor's own cloud that someone sent (see
 // shareLink.js); it is read once and then leaves the address. `panel` says what the column
-// is doing: 'edit' (the visitor's own text) or 'save'.
+// is doing: 'edit' (the visitor's own text) or 'save'. `repo` is a repository on GitHub
+// (owner/name) whose words are shown, and `read` what is read of it (see lib/repo/index.js).
 
-const READ = ['lang', 'year', 'word', 'look', 'face', 'runs', 'deal', 'edits', 'card', 'panel'];
+const READ = ['lang', 'year', 'word', 'look', 'face', 'runs', 'deal', 'edits', 'card', 'panel', 'repo', 'read'];
 const WRITTEN = READ.filter((key) => key !== 'card');
 
 export function readAddress() {

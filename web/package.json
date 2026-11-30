@@ -10,7 +10,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint src",
-    "test": "node src/cloud/layout/space.test.mjs"
+    "test": "node src/cloud/layout/space.test.mjs && node src/lib/git/pack.test.mjs && node src/lib/repo/files.test.mjs && node src/lib/repo/disk.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",
@@ -21,6 +21,7 @@
     "@fontsource/jetbrains-mono": "^5.3.0",
     "@fontsource/nunito": "^5.3.0",
     "@fontsource/playfair-display": "^5.3.0",
+    "pako": "^2.2.0",
     "vue": "^3.5.46",
     "w-gl": "^0.22.0"
   },

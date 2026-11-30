@@ -124,6 +124,8 @@ b { font-weight: 650; }
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%237b8797' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 .pick.title { color: var(--ink); font-weight: 650; font-size: 18px; }
+/* A long name gives way; what is beside it stays whole */
+.pick:not(.title) { flex-shrink: 0; }
 .pick select {
   position: absolute;
   inset: 0;
@@ -263,6 +265,7 @@ b { font-weight: 650; }
 .segments button:first-child { border-left: 0; }
 .segments button:hover { color: var(--ink); }
 .segments button.chosen { background: var(--ink); color: var(--paper); }
+.segments button:disabled { opacity: 0.4; cursor: default; }
 
 /* ---- The cloud ------------------------------------------------------------------------ */
 
@@ -334,6 +337,55 @@ b { font-weight: 650; }
   align-items: center;
   gap: 12px;
   white-space: nowrap;
+}
+
+/* What is being read, and how far it is, where the cloud will be. The cloud that is still
+   there steps back for it. */
+.scene { transition: opacity 0.3s; }
+.scene.stepped-back { opacity: 0.12; }
+/* So do the words beside it: they are the words of the cloud that is leaving */
+.context, .index { transition: opacity 0.3s; }
+.waiting .context, .waiting .index { opacity: 0.25; pointer-events: none; }
+.reading-card {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  transform: translate(-50%, -50%);
+  width: min(420px, calc(100% - 48px));
+  text-align: center;
+  pointer-events: none;
+  /* Something that is read in a blink does not flash a card */
+  animation: appear 0.25s 0.2s both;
+}
+.reading-card h2 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.reading-card p { margin: 4px 0 0; color: var(--muted); font-size: 14px; line-height: 20px; }
+.reading-bar { height: 6px; margin: 22px 0 14px; border-radius: 3px; background: var(--rule); overflow: hidden; }
+.reading-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transform-origin: left; transition: transform 0.25s; }
+.reading-bar.unknown i { animation: unknown 1.2s ease-in-out infinite; }
+.reading-card .reading-step { margin: 0; color: var(--ink); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* The name of the file that is being read is cut at its start, where one is like the next */
+.reading-card .reading-path {
+  min-height: 18px;
+  font: 400 13px/18px var(--code);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  direction: rtl;
+}
+@keyframes appear { from { opacity: 0; } }
+/* How far it is, nobody knows: a piece of the bar goes from one end to the other */
+@keyframes unknown {
+  from { transform: translateX(-40%) scaleX(0.4); }
+  to { transform: translateX(100%) scaleX(0.4); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reading-bar.unknown i, .reading i.unknown { animation: none; transform: scaleX(0.4); }
 }
 
 .drop-here {
@@ -459,13 +511,21 @@ b { font-weight: 650; }
 .lines { height: calc(10 * var(--line)); overflow: hidden; }
 .line {
   height: var(--line);
-  display: grid;
-  /* The word starts at the same place on every line */
-  grid-template-columns: 37% auto minmax(0, 1fr) auto;
   font: 400 13.5px/21px var(--code);
   white-space: pre;
   color: var(--ink-2);
 }
+.line-parts {
+  height: 100%;
+  display: grid;
+  /* The word starts at the same place on every line */
+  grid-template-columns: 37% auto minmax(0, 1fr) auto;
+  color: inherit;
+  text-decoration: none;
+}
+/* A line that does not have the word in it (what a person wrote) starts at the edge */
+.line-parts.plain { grid-template-columns: 16px auto minmax(0, 1fr) auto; }
+a.line-parts:hover, a.line-parts:focus-visible { color: var(--ink); background: var(--tile-over); outline: none; }
 .before {
   display: flex;
   justify-content: flex-end;
@@ -588,9 +648,20 @@ b { font-weight: 650; }
   font: 400 16px/1.4 var(--code);
 }
 .editor textarea::placeholder { color: var(--muted); }
+/* An address is one line: the room goes to what can be done with the repository */
+.editor textarea.address { flex: 0 0 72px; min-height: 72px; }
+.reading { height: 3px; margin-top: -4px; border-radius: 1px; background: var(--rule); overflow: hidden; opacity: 0; transition: opacity 0.3s; }
+.reading.busy { opacity: 1; }
+/* Two lines tall whatever it says, so that nothing below moves; the name of the file that
+   is arriving is cut at its start, where one name is like the next */
+.read-note { min-height: 36px; }
+.read-note.busy { white-space: pre; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.reading i { display: block; height: 100%; background: var(--ink); transform-origin: left; transition: transform 0.25s; }
+.reading i.unknown { animation: unknown 1.2s ease-in-out infinite; }
 .note { color: var(--muted); font-size: 13px; min-height: 18px; }
-.note.with-link { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 28px; }
-.note-links { display: flex; gap: 14px; flex-shrink: 0; }
+/* A note that has no room beside the links stands over them */
+.note.with-link { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 12px; min-height: 28px; }
+.note-links { display: flex; gap: 14px; flex-shrink: 0; margin-left: auto; }
 .note .link { min-height: 28px; font-size: 13px; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 
 .examples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }

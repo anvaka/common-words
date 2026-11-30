@@ -1,5 +1,5 @@
 <template>
-  <div class="app" :class="{ 'sheet-open': store.sheetOpen, editing: store.editing, finishing: store.finishing, dropping }" @pointerdown="closeMenus"
+  <div class="app" :class="{ 'sheet-open': store.sheetOpen, editing: store.editing, finishing: store.finishing, dropping, waiting: !!reading }" @pointerdown="closeMenus"
     @dragenter.prevent="dropping = true" @dragover.prevent @dragleave="onDragLeave" @drop.prevent="onDrop">
     <header class="source">
       <label class="pick title">
@@ -9,7 +9,7 @@
             <option v-for="language in languages" :key="language.id" :value="language.id">{{ language.name }}</option>
           </optgroup>
           <optgroup label="Yours">
-            <option value="own">Your text…</option>
+            <option value="own">{{ repo ? repo.name : 'Your text…' }}</option>
           </optgroup>
         </select>
       </label>
@@ -19,7 +19,17 @@
           <option v-for="year in years" :key="year" :value="year">{{ year }}</option>
         </select>
       </label>
-      <button type="button" class="link" v-else-if="!store.editing" @click="editOwn">Edit</button>
+      <template v-else>
+        <!-- A repository can be read several ways -->
+        <label class="pick" v-if="repo">
+          <span class="pick-text">{{ findReading(store.own.read).name }}</span>
+          <select :value="store.own.read" aria-label="What is read of the repository" @change="setOwnRead($event.target.value)">
+            <option v-for="reading in readings" :key="reading.id" :value="reading.id"
+              :disabled="repo.facts.has && repo.facts.has[reading.id] === false">{{ reading.name }}</option>
+          </select>
+        </label>
+        <button type="button" class="link" v-if="!store.editing" @click="editOwn">Edit</button>
+      </template>
 
       <nav class="links" aria-label="Page">
         <!-- On a visitor's own cloud "Edit", beside its name, is the way in -->
@@ -71,7 +81,18 @@
       <p class="trouble" v-if="store.status === 'error'" role="alert">
         {{ store.error }} <button type="button" class="link strong" @click="retry">Try again</button>
       </p>
-      <p class="drop-here" aria-hidden="true">Drop a text file or a picture</p>
+      <!-- A repository takes a moment to read: what is being read, and how far it is, stands
+           where its cloud will be -->
+      <div class="reading-card" v-if="reading" role="status">
+        <h2>{{ reading.name }}</h2>
+        <p>{{ reading.local ? 'Read on this computer. Nothing is sent anywhere.' : 'Read from GitHub' }}</p>
+        <div class="reading-bar" :class="{ unknown: reading.share === null }" aria-hidden="true">
+          <i :style="reading.share === null ? null : { transform: `scaleX(${reading.share})` }"></i>
+        </div>
+        <p class="reading-step" aria-hidden="true">{{ reading.text }}</p>
+        <p class="reading-path" aria-hidden="true"><bdi>{{ reading.path }}</bdi></p>
+      </div>
+      <p class="drop-here" aria-hidden="true">Drop a text file, a picture, or a folder of code</p>
     </main>
 
     <aside class="sheet" ref="sheet">
@@ -91,9 +112,11 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import {
-  store, years, isOwn, showLanguage, editOwn, retry, setOwnText, setOwnImage, setStyle,
+  store, years, isOwn, showLanguage, editOwn, retry, setOwnText, setOwnImage, setOwnFolder, setOwnRead, setStyle,
   dealAgain, selectWord, finish, doneFinishing
 } from './state/store.js';
+import { readings, findReading } from './lib/repo/index.js';
+import { droppedFolder, openFolder } from './lib/repo/folder.js';
 import { languages, findLanguage } from './lib/shapes.js';
 import { looks, faces, runs } from './lib/look.js';
 import { readTextFile, isPicture } from './lib/files.js';
@@ -108,16 +131,26 @@ const sheet = ref(null);
 const lookMenu = ref(null);
 const dropping = ref(false);
 
-const title = computed(() => (isOwn() ? 'Your text' : findLanguage(store.source).name));
+// The repository that the visitor's text is the address of, when one is there
+const repo = computed(() => (store.repo && store.repo.status !== 'missing' ? store.repo : null));
+const title = computed(() => (!isOwn() ? findLanguage(store.source).name : repo.value ? repo.value.name : 'Your text'));
+// The repository that is being read now, and how far the reading is: {name, local, text,
+// share, path}, `share` from 0 to 1 or null while nobody knows
+const reading = computed(() => {
+  if (!isOwn() || store.status !== 'loading' || !repo.value || repo.value.status !== 'reading') return null;
+  const { name, local, progress } = repo.value;
+  return Object.assign({ name, local, text: 'Starting', share: null, path: '' }, progress);
+});
 // While words are on their way the caption says so, in the same place
 const caption = computed(() => {
+  if (reading.value) return null;
   if (store.status === 'loading') {
     const loading = `Loading the words of ${title.value}…`;
     return { long: loading, short: loading };
   }
   if (!store.corpus) return null;
   // A visitor's cloud is captioned with what they wrote under it
-  const written = [store.lines.title, store.lines.note].map((line) => line.trim()).filter(Boolean).join(' · ');
+  const written = [store.own.title, store.own.note].map((line) => line.trim()).filter(Boolean).join(' · ');
   if (isOwn() && written && !store.editing) return { long: written, short: written };
   // The words of a language are sized by use, until the visitor says otherwise
   const changed = store.edits.length ? ', with your changes' : '';
@@ -207,6 +240,13 @@ function onDragLeave(event) {
 
 async function onDrop(event) {
   dropping.value = false;
+  // A folder is a repository, or the files of one: it is read where it is
+  const folder = droppedFolder(event.dataTransfer);
+  if (folder) {
+    setOwnFolder(openFolder(folder));
+    editOwn();
+    return;
+  }
   const file = event.dataTransfer.files[0];
   if (!file) {
     const dropped = event.dataTransfer.getData('text/plain');

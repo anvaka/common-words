@@ -1,6 +1,6 @@
 <template>
   <div class="plate" ref="plate">
-    <canvas ref="canvas" class="scene"
+    <canvas ref="canvas" class="scene" :class="{ 'stepped-back': steppedBack }"
       aria-label="Word cloud. Drag to move, scroll or pinch to zoom, tap a word to see how it is used."></canvas>
     <button type="button" class="whole" :class="{ shown: !fitted }" :tabindex="fitted ? -1 : 0"
       :aria-hidden="fitted" @click="fit(true)">Whole cloud</button>
@@ -128,6 +128,16 @@ defineExpose({ fit, savePNG, saveSVG, pagePicture });
 
 // ---- The cloud ------------------------------------------------------------------------
 
+// A repository takes a while to read. The cloud that is still on screen steps back while
+// it is read, until the new one is drawn or the page says that there will be none.
+const steppedBack = ref(false);
+watch(() => !!(store.repo && store.repo.status === 'reading'), (reading) => {
+  if (reading) steppedBack.value = true;
+});
+watch(() => store.status, (status) => {
+  if (status === 'error') steppedBack.value = false;
+});
+
 // What the maker chose changes the cloud: mostly the words are laid out again, but a word
 // that only changes its ink stays where it is
 function remake() {
@@ -185,6 +195,7 @@ async function rebuild() {
   const newShape = shape !== shownShape;
   // Words that were there move to their new places, the others grow in, largest first
   layer.setCloud(cloud, !calmQuery.matches);
+  steppedBack.value = false;
   shownCorpus = corpus;
   shownShape = shape;
   shownMake = make;

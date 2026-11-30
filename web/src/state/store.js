@@ -13,8 +13,11 @@ import { readEdits, withEdit, editsToText, editsFromText } from '../lib/edits.js
 import { examples, findExample } from '../lib/examples.js';
 import { findFormat, findArrangement, fillAspect } from '../lib/pages.js';
 import { pack, unpack, LINK_AT_MOST } from '../lib/shareLink.js';
+import { repoOf, repoNamed, onGitHub, readRepo, readOnly, readings, findReading } from '../lib/repo/index.js';
 
 export const years = ['2022', '2016'];
+// The language the page opens with
+const FIRST = 'js';
 const OWN = 'own';
 const SAVED_TEXT = 'common-words.text';
 const SAVED_ASIDE = 'common-words.aside';
@@ -30,7 +33,7 @@ const KEEP_AT_MOST = 1000000;
 
 export const store = reactive({
   // A language id, or 'own' for the visitor's text
-  source: 'js',
+  source: FIRST,
   year: years[0],
   // 'loading' | 'ready' | 'error'. The last cloud stays on screen while the next one loads.
   status: 'loading',
@@ -69,11 +72,18 @@ export const store = reactive({
   sheetOpen: false,
   own: {
     text: '',
-    // The id of a plain shape ('page': the page itself), or 'letters' for what is typed in `letters`
+    // The id of a plain shape ('page': the page itself), 'letters' for what is typed in
+    // `letters`, or 'logo': a repository in the shape of the language it is written in
     shape: 'heart',
     letters: '',
     // null: decide from the text (prose loses its common words, code keeps them)
     skipCommon: null,
+    // A text that is the address of a repository stands for the repository: this is what
+    // is read of it (see lib/repo/index.js)
+    read: readings[0].id,
+    // A folder of this computer that the visitor gave the page (see lib/repo/folder.js):
+    // a repository too, and `text` is its name. Like a picture, it lasts for this visit.
+    folder: null,
     image: null,
     imageName: '',
     // What the visitor wrote under their cloud
@@ -89,7 +99,13 @@ export const store = reactive({
     // The visitor's other texts, each with its shape, look and lines, newest first. A text
     // goes here whenever something else takes its place, so that nothing made is lost.
     kept: []
-  }
+  },
+  // While the visitor's text stands for a repository: {key, name, local, status, progress,
+  // facts}. `local` says it is a folder of this computer; `status` is 'reading', 'ready',
+  // 'missing' (nothing is there: the text is drawn as a text) or 'error'; `progress` is
+  // {text, share, path} while it is read (see lib/repo/read.js); `facts` is what is known
+  // of the repository so far.
+  repo: null
 });
 
 // Each load gets the next number; a load that is no longer the last one changes nothing
@@ -133,10 +149,12 @@ let linesFor = '';
 export function start() {
   restoreOwn();
   const address = readAddress();
+  takeRepo(address);
   startStyle(address);
   onAddressChange(async () => {
     const now = readAddress();
     if (now.card && receive(await unpack(now.card), now.look)) return;
+    const other = takeRepo(now);
     showPanel(now.panel, validSource(now.lang));
     const source = validSource(now.lang), year = validYear(now.year);
     const style = readStyle(now);
@@ -150,7 +168,7 @@ export function start() {
       linkedEdits = { lang: source, edits: editsFromText(now.edits) };
       if (source === store.source) store.edits = editsOf(source);
     }
-    if (source !== store.source || (source !== OWN && year !== store.year)) open(source, year, now.word);
+    if (source !== store.source || (source !== OWN && year !== store.year) || other) open(source, year, now.word);
     else if (!now.word) selectWord(-1, 'address');
     else selectWordByText(now.word, 'address');
   });
@@ -172,8 +190,8 @@ function showPanel(panel, source) {
 }
 
 function validSource(id) {
-  if (id === OWN) return store.own.text.trim() ? OWN : languages[0].id;
-  return findLanguage(id) ? id : languages[0].id;
+  if (id === OWN) return store.own.text.trim() ? OWN : FIRST;
+  return findLanguage(id) ? id : FIRST;
 }
 
 function validYear(year) {
@@ -186,13 +204,42 @@ function open(source, year, word) {
   return showLanguage(source, validYear(year), word);
 }
 
+/**
+ * An address can name a repository (#?repo=owner/name&read=log): it becomes the visitor's
+ * text, and what was there is kept. Answers whether that changed what is to be shown.
+ */
+function takeRepo(address) {
+  const name = repoNamed(address.repo);
+  if (!name) return false;
+  address.lang = OWN;
+  const own = store.own;
+  const read = findReading(address.read) ? address.read : readings[0].id;
+  const same = !own.folder && (repoOf(own.text) || '').toLowerCase() === name.toLowerCase();
+  if (same && own.read === read) return false;
+  if (!same) {
+    keepOwn();
+    // It is drawn the way the address says
+    Object.assign(own, { skipCommon: null, title: '', note: '', edits: [] }, readStyle(address), {
+      text: 'https://github.com/' + name, folder: null, shape: 'logo', letters: '', image: null, imageName: ''
+    });
+  }
+  own.read = read;
+  saveOwn();
+  return true;
+}
+
 // What the address says about the page as it is now
 function address(word, step = false) {
   const own = store.source === OWN;
   const style = styleOf(store.source);
+  // (A folder of this computer has no address)
+  const repo = own && !store.own.folder ? repoOf(store.own.text) : null;
   writeAddress(Object.assign(style, {
     lang: store.source,
     year: own ? null : store.year,
+    // A repository is all there in its address, so its page has a link like a language's
+    repo,
+    read: repo && store.own.read !== readings[0].id ? store.own.read : null,
     word,
     // The first deal is the one a cloud opens with: it is not written
     deal: style.deal || null,
@@ -272,10 +319,12 @@ function show(corpus, shape, word) {
   store.hovered = -1;
   store.selected = index;
   store.selectedFrom = index >= 0 ? 'kept' : 'start';
-  // Under a language's cloud: its name and what was counted. Under a visitor's: their words.
-  const key = store.source === OWN ? OWN : `${store.source}/${store.year}`;
+  // Under a language's cloud: its name and what was counted. Under a visitor's: their
+  // words; a repository's has its name there until they write something.
+  const own = store.source === OWN, written = own && (store.own.title || store.own.note);
+  const key = !own ? `${store.source}/${store.year}` : written || !corpus.repo ? OWN : `${corpus.repo}/${store.own.read}`;
   if (key === OWN) store.lines = { title: store.own.title, note: store.own.note };
-  else if (key !== linesFor) store.lines = { title: corpus.title, note: corpus.caption };
+  else if (key !== linesFor) store.lines = { title: corpus.title, note: own ? corpus.shortCaption : corpus.caption };
   linesFor = key;
   addressNow();
 }
@@ -417,10 +466,52 @@ export function doneEditing() {
   if (store.corpus) addressNow();
 }
 
+// The repository that the visitor's text stands for: the folder they gave the page, or the
+// one on GitHub that the text is the address of. null: the text is a text.
+function ownRepo() {
+  if (store.own.folder) return store.own.folder;
+  const name = repoOf(store.own.text);
+  return name ? onGitHub(name) : null;
+}
+
 export function setOwnText(text) {
-  store.own.text = text;
+  const own = store.own;
+  const was = ownRepo(), now = repoOf(text);
+  own.text = text;
+  // What is written takes the place of a folder
+  own.folder = null;
+  // A repository is another piece: it comes in the shape of its language, read as code,
+  // drawn the way every cloud is until someone chooses. The shape goes when it does.
+  if (now && !(was && was.key === onGitHub(now).key)) {
+    Object.assign(own, readStyle(null), {
+      shape: 'logo', image: null, imageName: '', read: readings[0].id, edits: [], title: '', note: ''
+    });
+  } else if (!now && own.shape === 'logo') {
+    own.shape = plainShapes[0].id;
+  }
   saveOwn();
   if (text.trim()) showOwn();
+}
+
+/**
+ * A folder of this computer takes the place of the visitor's text, which is kept. `folder`
+ * is what openFolder() of lib/repo/folder.js gives.
+ */
+export function setOwnFolder(folder) {
+  keepOwn();
+  Object.assign(store.own, { skipCommon: null, title: '', note: '', edits: [] }, readStyle(null), {
+    text: folder.name, folder: markRaw(folder), shape: 'logo', letters: '', image: null, imageName: '', read: readings[0].id
+  });
+  saveOwn();
+  return showOwn();
+}
+
+/** What is read of the repository: the id of a reading (see lib/repo/index.js) */
+export function setOwnRead(id) {
+  if (!findReading(id) || id === store.own.read) return;
+  store.own.read = id;
+  saveOwn();
+  showOwn();
 }
 
 export function setOwnShape(id) {
@@ -493,7 +584,7 @@ export function useKept(index) {
 function ownPiece() {
   const own = store.own;
   return {
-    text: own.text, shape: own.shape, letters: own.letters, skipCommon: own.skipCommon,
+    text: own.text, shape: own.shape, letters: own.letters, skipCommon: own.skipCommon, read: own.read,
     look: own.look, face: own.face, runs: own.runs, deal: own.deal, edits: own.edits,
     title: own.title, note: own.note
   };
@@ -503,7 +594,8 @@ function readPiece(data) {
   if (!data || typeof data.text !== 'string' || !data.text.trim()) return null;
   return {
     text: data.text.slice(0, KEEP_AT_MOST),
-    shape: validShape(data.shape),
+    shape: data.shape === 'logo' && repoOf(data.text) ? 'logo' : validShape(data.shape),
+    read: findReading(data.read) ? data.read : readings[0].id,
     letters: [...String(data.letters || '')].slice(0, LETTERS_AT_MOST).join(''),
     skipCommon: typeof data.skipCommon === 'boolean' ? data.skipCommon : null,
     ...readStyle(data),
@@ -532,7 +624,8 @@ function untouchedExample() {
 // kept. It joins the kept ones, and the oldest gives way.
 function keepOwn() {
   const own = store.own;
-  if (!own.text.trim() || untouchedExample()) return;
+  // (A folder cannot be kept: the page may look into it during this visit only)
+  if (!own.text.trim() || own.folder || untouchedExample()) return;
   own.kept = [ownPiece(), ...own.kept.filter((piece) => piece.text !== own.text)].slice(0, KEEP_TEXTS);
 }
 
@@ -541,12 +634,14 @@ export function clearOwn() {
   keepOwn();
   // What is written next is another piece: it starts with what its shape suggests, not
   // with the choices that were made for this one
-  Object.assign(store.own, readStyle(null), { text: '', edits: [], title: '', note: '' });
+  Object.assign(store.own, readStyle(null), { text: '', folder: null, edits: [], title: '', note: '' });
+  if (store.own.shape === 'logo') store.own.shape = plainShapes[0].id;
+  store.repo = null;
   saveOwn();
 }
 
 function replaceOwn(piece) {
-  Object.assign(store.own, { skipCommon: null, title: '', note: '', edits: [] }, readStyle(null), piece, { image: null, imageName: '' });
+  Object.assign(store.own, { skipCommon: null, title: '', note: '', edits: [] }, readStyle(null), piece, { folder: null, image: null, imageName: '' });
   saveOwn();
   return showOwn();
 }
@@ -554,6 +649,13 @@ function replaceOwn(piece) {
 async function ownShape() {
   const own = store.own;
   if (own.image) return own.image;
+  // A repository in the shape of what it is written in: the logo of the language, or its
+  // letters where this site has no logo of it
+  const language = own.shape === 'logo' && store.repo && store.repo.facts.language;
+  if (language) {
+    const shape = await (language.logo ? loadLanguageShape(findLanguage(language.logo)) : lettersShape(language.letters));
+    if (shape) return shape;
+  }
   if (own.shape === 'letters') {
     const shape = await lettersShape(own.letters.trim());
     if (shape) return shape;
@@ -564,17 +666,77 @@ async function ownShape() {
 
 async function showOwn(word = null, step = true) {
   const load = ++lastLoad;
-  const corpus = textCorpus(store.own.text, { skipCommon: skipsCommon() });
+  const repo = ownRepo();
+  const stepping = store.source !== OWN;
+  let corpus = null;
+  if (!repo) store.repo = null;
+  readOnly(repo && repo.key);
+  if (repo) {
+    // Reading takes a moment: the page says at once what it is about to show
+    store.source = OWN;
+    showStyle(OWN);
+    if (stepping && step) address(null, true);
+    corpus = await repoCorpus(repo, load);
+    if (load !== lastLoad || store.status === 'error') return;
+  }
+  // (Where no repository is, the address is a text like any other)
+  if (!corpus) corpus = textCorpus(store.own.text, { skipCommon: skipsCommon() });
   if (corpus.words.length === 0) return;
   const shape = await ownShape();
   if (load !== lastLoad) return;
-  const stepping = store.source !== OWN;
   store.source = OWN;
   store.error = '';
   showStyle(OWN);
-  if (stepping && step) address(null, true);
+  if (stepping && step && !repo) address(null, true);
   // The words of a language say nothing about which word matters in this text
   show(corpus, shape, word === null && !stepping ? wordToKeep() : word);
+}
+
+// The words of what the visitor asked to read of the repository `repo`. Resolves to null
+// when nothing is there; when it cannot be read, the page says so.
+async function repoCorpus(repo, load) {
+  const { key, name } = repo, local = !!repo.contents;
+  const reading = findReading(store.own.read);
+  const known = store.repo && store.repo.key === key ? store.repo.facts : {};
+  store.repo = { key, name, local, status: 'reading', progress: null, facts: known };
+  store.status = 'loading';
+  store.error = '';
+  try {
+    const read = await readRepo(repo, reading.part, (progress) => {
+      if (load === lastLoad && store.repo) store.repo.progress = progress;
+    });
+    if (load !== lastLoad) return null;
+    const facts = Object.assign({}, known, read.facts, { has: Object.assign({}, known.has, has(read.readings)) });
+    store.repo = { key, name, local, status: 'ready', progress: null, facts };
+    const corpus = read.readings[reading.id];
+    if (corpus) return markRaw(Object.assign({ repo: name }, corpus));
+    // Nothing of the kind is in it (code, in a repository of documents; a history, in a
+    // folder without git): the first thing that it may have is read instead
+    const other = readings.find((r) => facts.has[r.id] !== false);
+    if (!other) throw new Error('Nothing in it can be read');
+    store.own.read = other.id;
+    saveOwn();
+    return read.readings[other.id] ? markRaw(Object.assign({ repo: name }, read.readings[other.id])) : repoCorpus(repo, load);
+  } catch (error) {
+    if (load !== lastLoad) return null;
+    if (error.missing) {
+      store.repo = { key, name, local, status: 'missing', progress: null, facts: {} };
+      store.status = 'ready';
+      return null;
+    }
+    store.repo = { key, name, local, status: 'error', progress: null, facts: known };
+    store.status = 'error';
+    store.error = `Could not read ${name}: ${error.message}.`;
+    console.error(error);
+    return null;
+  }
+}
+
+// Which readings there are words for: {code: true, docs: false}
+function has(read) {
+  const which = {};
+  for (const id in read) which[id] = !!read[id];
+  return which;
 }
 
 function restoreOwn() {
@@ -598,7 +760,8 @@ function restoreOwn() {
 function saveOwn() {
   const own = store.own;
   try {
-    if (own.text.length <= KEEP_AT_MOST) localStorage.setItem(SAVED_TEXT, own.text);
+    // (The name of a folder is not a text to come back to)
+    if (own.text.length <= KEEP_AT_MOST && !own.folder) localStorage.setItem(SAVED_TEXT, own.text);
     else localStorage.removeItem(SAVED_TEXT);
     localStorage.setItem(SAVED_CHOICES, JSON.stringify(Object.assign(ownPiece(), {
       text: undefined, format: store.format, arrangement: store.arrangement
@@ -669,9 +832,10 @@ export async function shareLink() {
   }
   const own = store.own;
   if (own.image) return { problem: 'A cloud in the shape of your picture cannot travel in a link. Send the saved picture.' };
+  if (own.folder) return { problem: 'A cloud of a folder of your computer cannot travel in a link. Send the saved picture.' };
   // It travels as it is seen here: with the typeface and the deal on screen
   const card = await pack({
-    t: own.text, s: own.shape, l: own.letters, c: own.skipCommon, a: own.title, b: own.note,
+    t: own.text, s: own.shape, l: own.letters, c: own.skipCommon, k: own.read, a: own.title, b: own.note,
     f: store.face, r: store.runs, d: store.deal, e: own.edits
   });
   const link = `${page}#?card=${card}&look=${store.look}`;
@@ -682,12 +846,12 @@ export async function shareLink() {
 // A cloud that came in a link takes the place of the visitor's text, which is kept
 function receive(data, look) {
   const piece = data && readPiece({
-    text: data.t, shape: data.s, letters: data.l, skipCommon: data.c, title: data.a, note: data.b, look,
+    text: data.t, shape: data.s, letters: data.l, skipCommon: data.c, read: data.k, title: data.a, note: data.b, look,
     face: data.f, runs: data.r, deal: data.d, edits: data.e
   });
   if (!piece || !/[\p{L}]/u.test(piece.text)) return false;
   if (piece.text !== store.own.text) keepOwn();
-  Object.assign(store.own, piece, { image: null, imageName: '' });
+  Object.assign(store.own, piece, { folder: null, image: null, imageName: '' });
   saveOwn();
   store.editing = false;
   store.finishing = false;
