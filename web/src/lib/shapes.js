@@ -7,40 +7,42 @@ const transparent = (r, g, b, a) => a === 0;
 const opaque = (r, g, b, a) => a !== 0;
 const transparentOrWhite = (r, g, b, a) => a === 0 || white(r, g, b);
 
+// The languages, the one GitHub had the most code in first: they are in the order of how
+// many times their words were written in the files of 2022.
 // `files` is what the caption says; the words were counted in files with these extensions
 export const languages = [
-  { id: 'js', name: 'JavaScript', files: '.js', image: 'js.png', taken: (r) => r === 0x32 },
-  { id: 'jsx', name: 'React', files: '.jsx', image: 'jsx.png', taken: (r) => r === 0x00 },
-  { id: 'css', name: 'CSS', files: '.css', image: 'css_fun.png', taken: opaque },
   { id: 'html', name: 'HTML', files: '.html', image: 'html.png', taken: opaque },
-  { id: 'java', name: 'Java', files: '.java', image: 'java.jpg', taken: (r, g, b) => r !== 0xff && g !== 0xff && b !== 0xff },
-  { id: 'py', name: 'Python', files: '.py', image: 'py.png', taken: transparent },
-  { id: 'lua', name: 'Lua', files: '.lua', image: 'lua.png', taken: transparent },
-  { id: 'php', name: 'PHP', files: '.php', image: 'php.png', taken: (r, g, b, a) => a === 0 || (r === 0 && g === 0 && b === 0) },
-  { id: 'rb', name: 'Ruby', files: '.rb', image: 'ruby.png', taken: transparentOrWhite },
+  { id: 'js', name: 'JavaScript', files: '.js', image: 'js.png', taken: (r) => r === 0x32 },
   { id: 'cpp', name: 'C++', files: '.cpp, .cc, .h', image: 'cpp.png', taken: transparentOrWhite },
-  { id: 'pl', name: 'Perl', files: '.pl, .pm', image: 'perl.png', taken: white },
-  { id: 'cs', name: 'C#', files: '.cs', image: 'cs.png', taken: transparentOrWhite },
-  { id: 'scala', name: 'Scala', files: '.scala', image: 'scala.png', taken: transparent },
+  { id: 'java', name: 'Java', files: '.java', image: 'java.jpg', taken: (r, g, b) => r !== 0xff && g !== 0xff && b !== 0xff },
+  { id: 'css', name: 'CSS', files: '.css', image: 'css_fun.png', taken: opaque },
+  { id: 'php', name: 'PHP', files: '.php', image: 'php.png', taken: (r, g, b, a) => a === 0 || (r === 0 && g === 0 && b === 0) },
+  { id: 'py', name: 'Python', files: '.py', image: 'py.png', taken: transparent },
   { id: 'go', name: 'Go', files: '.go', image: 'Golang.png', taken: (r, g, b, a) => a === 0 || (r !== 0xff && g !== 0xff && b !== 0xff) },
-  { id: 'sql', name: 'SQL', files: '.sql', image: 'sql.png', taken: opaque },
-  { id: 'rs', name: 'Rust', files: '.rs', image: 'rust.png', taken: white },
-  { id: 'lisp', name: 'Lisp', files: '.lisp, .lsp', image: 'lisp.png', taken: opaque },
-  { id: 'clj', name: 'Clojure', files: '.clj, .cljs', image: 'clojure.png', taken: white },
-  { id: 'kt', name: 'Kotlin', files: '.kt, .kts', image: 'kotlin.png', taken: transparent },
-  { id: 'cmake', name: 'CMake', files: '.cmake', image: 'cmake.png', taken: white },
-  { id: 'swift', name: 'Swift', files: '.swift', image: 'swift.png', taken: white },
-  { id: 'hs', name: 'Haskell', files: '.hs', image: 'haskell.png', taken: transparent },
-  { id: 'ex', name: 'Elixir', files: '.ex, .exs', image: 'elixir.png', taken: transparent },
+  { id: 'cs', name: 'C#', files: '.cs', image: 'cs.png', taken: transparentOrWhite },
+  { id: 'rb', name: 'Ruby', files: '.rb', image: 'ruby.png', taken: transparentOrWhite },
   { id: 'objc', name: 'Objective-C', files: '.m, .mm', image: 'obj_c.png', taken: opaque },
-  { id: 'fs', name: 'F#', files: '.fs, .fsi', image: 'fsharp.png', taken: transparent },
-  { id: 'elm', name: 'Elm', files: '.elm', image: 'elm.png', taken: white },
-  { id: 'purs', name: 'PureScript', files: '.purs', image: 'purs.png', taken: white },
-  { id: 'pas', name: 'Pascal', files: '.pas', image: 'pascal.png', taken: white },
-  { id: 'r', name: 'R', files: '.R', image: 'r.png', taken: transparent },
+  { id: 'sql', name: 'SQL', files: '.sql', image: 'sql.png', taken: opaque },
+  { id: 'scala', name: 'Scala', files: '.scala', image: 'scala.png', taken: transparent },
+  { id: 'rs', name: 'Rust', files: '.rs', image: 'rust.png', taken: white },
+  { id: 'pl', name: 'Perl', files: '.pl, .pm', image: 'perl.png', taken: white },
+  { id: 'lua', name: 'Lua', files: '.lua', image: 'lua.png', taken: transparent },
+  { id: 'swift', name: 'Swift', files: '.swift', image: 'swift.png', taken: white },
   { id: 'erl', name: 'Erlang', files: '.erl', image: 'erlang.png', taken: opaque },
+  { id: 'hs', name: 'Haskell', files: '.hs', image: 'haskell.png', taken: transparent },
+  { id: 'pas', name: 'Pascal', files: '.pas', image: 'pascal.png', taken: white },
+  { id: 'kt', name: 'Kotlin', files: '.kt, .kts', image: 'kotlin.png', taken: transparent },
+  { id: 'groovy', name: 'Groovy', files: '.groovy', image: 'groovy.png', taken: (r, g, b) => !(r === 0x33 && g === 0x33 && b === 0x33) },
+  { id: 'r', name: 'R', files: '.R', image: 'r.png', taken: transparent },
   { id: 'vim', name: 'Vim script', files: '.vim', image: 'viml.png', taken: (r, g, b) => !white(r, g, b) },
-  { id: 'groovy', name: 'Groovy', files: '.groovy', image: 'groovy.png', taken: (r, g, b) => !(r === 0x33 && g === 0x33 && b === 0x33) }
+  { id: 'cmake', name: 'CMake', files: '.cmake', image: 'cmake.png', taken: white },
+  { id: 'jsx', name: 'React', files: '.jsx', image: 'jsx.png', taken: (r) => r === 0x00 },
+  { id: 'fs', name: 'F#', files: '.fs, .fsi', image: 'fsharp.png', taken: transparent },
+  { id: 'clj', name: 'Clojure', files: '.clj, .cljs', image: 'clojure.png', taken: white },
+  { id: 'ex', name: 'Elixir', files: '.ex, .exs', image: 'elixir.png', taken: transparent },
+  { id: 'lisp', name: 'Lisp', files: '.lisp, .lsp', image: 'lisp.png', taken: opaque },
+  { id: 'elm', name: 'Elm', files: '.elm', image: 'elm.png', taken: white },
+  { id: 'purs', name: 'PureScript', files: '.purs', image: 'purs.png', taken: white }
 ];
 
 export function findLanguage(id) {
