@@ -2,13 +2,13 @@
   <section class="index" aria-label="All words">
     <div class="find">
       <input type="search" v-model="query" placeholder="Find a word" aria-label="Find a word"
-        autocomplete="off" autocapitalize="off" spellcheck="false" @focus="store.sheetOpen = true"
+        autocomplete="off" autocapitalize="off" spellcheck="false" @focus="store.sheet = 'full'"
         @keydown.down.prevent="step(1)" @keydown.up.prevent="step(-1)" @keydown.enter.prevent="chooseFirst">
     </div>
     <p class="nothing" v-if="rows.length === 0 && store.corpus">No match for “{{ query }}”</p>
     <ol class="rows" ref="list" @pointerleave="store.hovered = -1">
       <li v-for="row in rows" :key="row.index">
-        <button type="button" class="row" :class="{ chosen: row.index === store.selected, out: row.edit.out, accent: row.edit.accent }"
+        <button type="button" class="row" :class="{ chosen: row.index === store.selected, over: row.index === store.hovered, out: row.edit.out, accent: row.edit.accent }"
           :style="{ '--share': row.share }" :aria-current="row.index === store.selected ? 'true' : null"
           @click="choose(row.index)" @pointerenter="hover($event, row.index)">
           <span class="rank">{{ row.index + 1 }}</span>
@@ -21,7 +21,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick } from 'vue';
+import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { store, selectWord } from '../state/store.js';
 import { editOf } from '../lib/edits.js';
 
@@ -67,20 +67,28 @@ const rows = computed(() => {
 // Another list of words: the search of the old one means nothing here
 watch(() => store.corpus, () => { query.value = ''; });
 
-// The selected row stays in sight when the word is chosen somewhere else
+// The selected row stays in sight: when the word is chosen somewhere else, and when the
+// list gets less room (a selected word opens over it)
 watch(() => [store.selected, store.corpus], async () => {
   await nextTick();
+  keepInSight();
+});
+const room = new ResizeObserver(keepInSight);
+onMounted(() => room.observe(list.value));
+onBeforeUnmount(() => room.disconnect());
+
+function keepInSight() {
   const box = list.value;
   const row = box && box.querySelector('.chosen');
   if (!row || box.scrollHeight <= box.clientHeight) return;
   const top = row.offsetTop - box.offsetTop, bottom = top + row.offsetHeight;
   if (top < box.scrollTop) box.scrollTop = top;
   else if (bottom > box.scrollTop + box.clientHeight) box.scrollTop = bottom - box.clientHeight;
-});
+}
 
 function choose(index) {
   selectWord(index, 'index');
-  store.sheetOpen = false;
+  store.sheet = 'rest';
 }
 
 function hover(event, index) {

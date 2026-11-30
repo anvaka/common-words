@@ -68,8 +68,9 @@ export const store = reactive({
   // What the page on screen has room for: {words, of}, how many of the words can be read
   // on the finished thing. The scene writes it when it lays the page out.
   page: null,
-  // On a phone: the sheet is pulled up over the cloud
-  sheetOpen: false,
+  // On a phone, where the sheet stands: 'low' (the cloud has the screen), 'rest', or 'full'
+  // (the sheet has it)
+  sheet: 'rest',
   own: {
     text: '',
     // The id of a plain shape ('page': the page itself), 'letters' for what is typed in
@@ -186,7 +187,7 @@ export function start() {
 function showPanel(panel, source) {
   store.editing = panel === 'edit' && source === OWN;
   store.finishing = panel === 'save';
-  if (store.editing) store.sheetOpen = true;
+  if (store.editing) store.sheet = 'full';
 }
 
 function validSource(id) {
@@ -454,7 +455,7 @@ function setEdits(edits) {
 export function editOwn() {
   store.finishing = false;
   store.editing = true;
-  store.sheetOpen = true;
+  store.sheet = 'full';
   // Nothing written yet: an example shows what this is, and is there to be written over
   if (!store.own.text.trim()) return useExample(examples[0].id);
   return showOwn();
@@ -462,7 +463,7 @@ export function editOwn() {
 
 export function doneEditing() {
   store.editing = false;
-  store.sheetOpen = false;
+  store.sheet = 'rest';
   if (store.corpus) addressNow();
 }
 
@@ -781,13 +782,13 @@ export function finish() {
   if (store.editing) doneEditing();
   store.finishing = true;
   // On a phone the page is the thing to look at: the sheet stays low
-  store.sheetOpen = false;
+  store.sheet = 'rest';
   if (store.corpus) addressNow();
 }
 
 export function doneFinishing() {
   store.finishing = false;
-  store.sheetOpen = false;
+  store.sheet = 'rest';
   if (store.corpus) addressNow();
 }
 

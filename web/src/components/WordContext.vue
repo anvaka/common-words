@@ -1,9 +1,9 @@
 <template>
-  <section class="context" :class="{ preview: word && !picked }" aria-label="A word and the lines it is used in">
+  <section class="context" :class="{ none: !word }" aria-label="A word and the lines it is used in">
     <div class="picked" v-if="word">
       <span class="picked-main">
         <span class="picked-word" :title="word.text">{{ word.text }}</span>
-        <button type="button" class="unpick" v-if="picked" aria-label="Unselect the word" title="Unselect (Esc)"
+        <button type="button" class="unpick" aria-label="Unselect the word" title="Unselect (Esc)"
           @click="selectWord(-1, 'panel')">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 4 L12 12 M12 4 L4 12" /></svg>
         </button>
@@ -16,11 +16,11 @@
     <div class="picked" v-else></div>
     <!-- What the maker can do with the selected word in the picture. The row is always
          there, so that nothing below moves. -->
-    <div class="word-actions" v-if="picked && edit.out">
+    <div class="word-actions" v-if="word && edit.out">
       <span>Removed from the picture</span>
       <button type="button" class="choice" @click="editWord(shown, { out: true })">Put back</button>
     </div>
-    <div class="word-actions" v-else-if="picked" role="group" aria-label="The word in the picture">
+    <div class="word-actions" v-else-if="word" role="group" aria-label="The word in the picture">
       <button type="button" class="choice" aria-label="Make the word smaller"
         :disabled="edit.size <= -SIZE_STEPS" @click="editWord(shown, { size: -1 })">A−</button>
       <button type="button" class="choice" aria-label="Make the word larger"
@@ -31,19 +31,19 @@
       <button type="button" class="link" v-if="edit.size || edit.accent"
         @click="editWord(shown, { reset: true })">Reset</button>
     </div>
-    <!-- No word selected: the one under the pointer is shown, or the most used one -->
+    <!-- No word selected: this row is all there is, and the list of words comes right under it -->
     <div class="word-actions" v-else-if="store.corpus">
       <template v-if="store.edits.length">
         <span>{{ store.edits.length }} {{ store.edits.length === 1 ? 'word' : 'words' }} changed</span>
         <button type="button" class="link" @click="resetEdits">Reset all</button>
       </template>
       <template v-else>
-        <span class="wide-only">Click a word to resize, color or remove it.</span>
-        <span class="narrow-only">Tap a word to resize, color or remove it.</span>
+        <span class="wide-only">Click a word to see how it is used.</span>
+        <span class="narrow-only">Tap a word to see how it is used.</span>
       </template>
     </div>
     <div class="word-actions" v-else></div>
-    <!-- Always ten lines tall, so that nothing below moves when the word changes -->
+    <!-- Ten lines tall for every word, so that nothing below moves when the word changes -->
     <ol class="lines" v-if="word">
       <li v-for="n in 10" :key="n" class="line" :title="lines[n - 1] ? lines[n - 1].text : null">
         <!-- A line that was read somewhere a browser can go is a link to that place -->
@@ -67,14 +67,8 @@ import { store, selectWord, editWord, resetEdits } from '../state/store.js';
 import { editOf, SIZE_STEPS } from '../lib/edits.js';
 import { cutAtWord } from '../lib/corpus.js';
 
-// The selected word; with none selected, the word under the pointer, or else the most used
-// one: the column always shows how a word is used
-const picked = computed(() => !!store.corpus && store.selected >= 0);
-const shown = computed(() => {
-  if (!store.corpus || store.corpus.words.length === 0) return -1;
-  if (store.selected >= 0) return store.selected;
-  return store.hovered >= 0 && store.hovered < store.corpus.words.length ? store.hovered : 0;
-});
+// The selected word. With none selected there is no word here: nothing stands in as chosen.
+const shown = computed(() => (store.corpus && store.selected < store.corpus.words.length ? store.selected : -1));
 const word = computed(() => (shown.value >= 0 ? store.corpus.words[shown.value] : null));
 // What the maker changed about the word
 const edit = computed(() => editOf(store.edits, word.value ? word.value.text : ''));

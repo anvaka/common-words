@@ -435,9 +435,13 @@ b { font-weight: 650; }
 
 /* ---- The selected word and its lines --------------------------------------------------- */
 
-.grip { display: none; }
+.grip, .stop { display: none; }
 
 .context { flex-shrink: 0; border-bottom: 1px solid var(--rule); padding-bottom: 12px; }
+/* No word is selected: the word and its lines take no room, and the list comes up */
+.picked, .lines { transition: height 0.2s; }
+.context.none { padding-bottom: 0; }
+.context.none .picked, .context.none .lines { height: 0; padding-bottom: 0; }
 
 .picked {
   height: 68px;
@@ -446,6 +450,7 @@ b { font-weight: 650; }
   justify-content: space-between;
   gap: 12px;
   padding: 0 16px 8px 12px;
+  overflow: hidden;
 }
 .picked-main { display: flex; align-items: center; min-width: 0; }
 .unpick {
@@ -484,9 +489,6 @@ b { font-weight: 650; }
   white-space: nowrap;
 }
 .picked-facts b { color: var(--ink); }
-
-/* A word that is shown but not selected: the marker is only a trace of itself */
-.preview .picked-word, .preview .line mark { background: var(--marker-pale); color: var(--ink); }
 
 /* What can be done with the word in the picture */
 .word-actions {
@@ -611,7 +613,7 @@ a.line-parts:hover, a.line-parts:focus-visible { color: var(--ink); background: 
 .row .word span { padding: 1px 3px; margin-left: -3px; }
 .row .count { padding-left: 10px; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
 @media (hover: hover) {
-  .row:hover .word span { background: var(--marker-pale); }
+  .row:hover .word span, .row.over .word span { background: var(--marker-pale); }
 }
 .row.chosen .word span { background: var(--marker); color: var(--marker-ink); }
 /* What the maker did with the word */
@@ -801,14 +803,22 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
     --bar: 48px;
     /* The grip, the word, what can be done with it, ten lines and a little air */
     --rest: calc(18px + 60px + var(--actions) + 10 * var(--line) + 10px + env(safe-area-inset-bottom));
+    /* The sheet at its lowest: the grip and the word */
+    --low: calc(18px + 60px + env(safe-area-inset-bottom));
   }
+  /* With no word selected, the grip and what the sheet says instead */
+  .app.no-word { --low: calc(18px + var(--actions) + env(safe-area-inset-bottom)); }
   .wide-only { display: none; }
   .narrow-only { display: inline; }
 
   .app {
+    /* How much of the screen the sheet covers when the cloud is in sight: the cloud keeps
+       clear of it. While a finger moves the sheet, the page says how much. */
+    --cover: var(--rest);
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: var(--bar) minmax(0, 1fr) var(--rest);
+    grid-template-rows: var(--bar) minmax(0, 1fr) var(--cover);
   }
+  .app.sheet-low { --cover: var(--low); }
   .source { grid-column: 1; border-right: 0; padding: 0 10px; gap: 10px; }
   /* When room runs out it is the title that is cut, never the year */
   .pick:not(.title) { flex-shrink: 0; }
@@ -836,9 +846,12 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
   .faces { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .face { height: 52px; font-size: 11px; }
   .stage { grid-column: 1; grid-row: 2; }
-  .plate { --room-top: 10; --room-bottom: 30; --room-side: 10; }
+  /* The canvas runs under the sheet to the edge of the screen, so it never changes its size;
+     the padding says how much of it is covered (see CloudScene) */
+  .plate { --room-top: 10; --room-bottom: 30; --room-side: 10; bottom: calc(-1 * var(--cover)); padding-bottom: var(--cover); }
+  .proof { bottom: var(--cover); }
   .caption { left: 0; right: 0; max-width: none; bottom: 0; padding: 4px 12px; border-radius: 0; font-size: 12px; text-align: center; }
-  .whole { right: 10px; bottom: 36px; }
+  .whole { right: 10px; bottom: calc(var(--cover) + 36px); }
 
   .sheet {
     position: fixed;
@@ -855,8 +868,15 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
     transform: translateY(calc(100% - var(--rest)));
     transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
     padding-bottom: env(safe-area-inset-bottom);
+    /* A finger on it moves it; when it is full, what is in it scrolls */
+    touch-action: none;
   }
-  .sheet-open .sheet { transform: none; overflow-y: auto; overscroll-behavior: contain; }
+  .sheet-low .sheet { transform: translateY(calc(100% - var(--low))); }
+  .sheet-full .sheet { transform: none; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+  .pulling .sheet { transition: none; user-select: none; -webkit-user-select: none; }
+  .stop { display: block; position: absolute; left: 0; top: 0; width: 0; visibility: hidden; pointer-events: none; }
+  .stop.low { height: var(--low); }
+  .stop.rest { height: var(--rest); }
 
   .grip {
     display: block;
@@ -867,7 +887,11 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
     background: none;
     border: 0;
     touch-action: none;
-    position: relative;
+    /* It stays at the top of a full sheet while the sheet scrolls under it */
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--paper);
   }
   /* The grip is thin to the eye and tall to the finger */
   .grip::before { content: ''; position: absolute; left: 0; right: 0; top: -12px; bottom: -14px; }
@@ -886,7 +910,7 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
   .picked { height: 60px; }
   .context { padding-bottom: 10px; }
   .index { flex: none; display: block; }
-  .find { position: sticky; top: 0; z-index: 1; }
+  .find { position: sticky; top: 18px; z-index: 1; }
   .rows { overflow: visible; }
   .row { height: 44px; }
   .editor { flex: none; overflow: visible; }
@@ -901,11 +925,11 @@ a.button { display: inline-flex; align-items: center; justify-content: center; t
 /* A short phone: six lines at rest, the other four when the sheet is pulled up */
 @media (max-width: 759px) and (max-height: 700px) {
   :root { --rest: calc(18px + 60px + var(--actions) + 6 * var(--line) + 10px + env(safe-area-inset-bottom)); }
-  .app:not(.sheet-open) .lines { height: calc(6 * var(--line)); }
+  .app:not(.sheet-full) .context:not(.none) .lines { height: calc(6 * var(--line)); }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sheet, .whole { transition: none; }
+  .sheet, .whole, .picked, .lines { transition: none; }
 }
 
 @media print {

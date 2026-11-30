@@ -41,10 +41,10 @@
       <h3>Caption</h3>
       <input type="text" class="field title-field" :value="store.lines.title" maxlength="200"
         aria-label="Title" placeholder="Title" autocomplete="off"
-        @focus="store.sheetOpen = true" @input="setLines($event.target.value, store.lines.note)">
+        @focus="store.sheet = 'full'" @input="setLines($event.target.value, store.lines.note)">
       <input type="text" class="field" :value="store.lines.note" maxlength="200"
         aria-label="Second line" placeholder="Second line (optional)" autocomplete="off"
-        @focus="store.sheetOpen = true" @input="setLines(store.lines.title, $event.target.value)">
+        @focus="store.sheet = 'full'" @input="setLines(store.lines.title, $event.target.value)">
     </template>
 
     <h3>Share a link</h3>

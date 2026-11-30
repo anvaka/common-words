@@ -98,6 +98,7 @@ onMounted(() => {
   element.addEventListener('pointerleave', onPointerLeave);
   element.addEventListener('wheel', stopFlight, { passive: true });
   window.addEventListener('resize', onResize);
+  cover = covered();
 
   rebuild();
 });
@@ -120,6 +121,14 @@ watch(() => [store.finishing, store.format, store.arrangement, store.lines, stor
 watch(() => store.editing, () => {
   if (layer && shownCorpus === store.corpus) layer.select(marked());
 });
+// The sheet went to another stop: a cloud that was whole in the room is whole in the new one
+let cover = 0;
+watch(() => [store.sheet, store.selected < 0, store.editing, store.finishing], () => {
+  const now = covered();
+  if (now === cover) return;
+  cover = now;
+  if (fitted.value) fit(true);
+}, { flush: 'post' });
 watch(() => store.hovered, (index) => {
   if (layer && shownCorpus === store.corpus) layer.hover(index);
 });
@@ -263,7 +272,7 @@ function room() {
   const style = getComputedStyle(plate.value);
   const inset = (name) => parseFloat(style.getPropertyValue(name)) || 0;
   const width = canvas.value.clientWidth, height = canvas.value.clientHeight;
-  const top = inset('--room-top'), bottom = inset('--room-bottom'), side = inset('--room-side');
+  const top = inset('--room-top'), bottom = inset('--room-bottom') + covered(), side = inset('--room-side');
   return {
     width: Math.max(50, width - 2 * side),
     height: Math.max(50, height - top - bottom),
@@ -271,6 +280,12 @@ function room() {
     down: (top - bottom) / 2,
     canvasHeight: height
   };
+}
+
+// How much of the canvas is under the sheet (on a phone it runs down to the edge of the
+// screen, and the sheet stands over its lower part): the plate is padded by as much
+function covered() {
+  return parseFloat(getComputedStyle(plate.value).paddingBottom) || 0;
 }
 
 /** Where the camera has to be to show `box` (scene units, y up) in the middle of the room */

@@ -1,5 +1,6 @@
 <template>
-  <div class="app" :class="{ 'sheet-open': store.sheetOpen, editing: store.editing, finishing: store.finishing, dropping, waiting: !!reading }" @pointerdown="closeMenus"
+  <div class="app" ref="app" @pointerdown="closeMenus"
+    :class="['sheet-' + store.sheet, { 'no-word': noWord, pulling, editing: store.editing, finishing: store.finishing, dropping, waiting: !!reading }]"
     @dragenter.prevent="dropping = true" @dragover.prevent @dragleave="onDragLeave" @drop.prevent="onDrop">
     <header class="source">
       <label class="pick title">
@@ -95,16 +96,18 @@
       <p class="drop-here" aria-hidden="true">Drop a text file, a picture, or a folder of code</p>
     </main>
 
-    <aside class="sheet" ref="sheet">
-      <button type="button" class="grip" :aria-expanded="store.sheetOpen"
-        :aria-label="store.sheetOpen ? 'Back to the cloud' : 'Show all words'" @click="toggleSheet"
-        @pointerdown="onGripDown" @pointermove="onGripMove"></button>
+    <aside class="sheet" ref="sheet" @pointerdown="onSheetDown" @pointermove="onSheetMove" @pointerup="onSheetUp"
+      @pointercancel="onSheetUp" @click.capture="onSheetClick">
+      <button type="button" class="grip" :aria-expanded="store.sheet === 'full'"
+        :aria-label="store.sheet === 'full' ? 'Back to the cloud' : 'Show more'" @click="stepSheet"></button>
       <own-editor v-if="store.editing" />
       <finish-panel v-else-if="store.finishing" :picture="pagePicture" @save="save" />
       <template v-else>
         <word-context />
         <word-index />
       </template>
+      <!-- As tall as the sheet is in sight at its stops: the page measures them here -->
+      <i class="stop low" ref="lowStop"></i><i class="stop rest" ref="restStop"></i>
     </aside>
   </div>
 </template>
@@ -202,34 +205,95 @@ function save(kind) {
 }
 
 // ---- The sheet, on a phone ------------------------------------------------------------
+//
+// The sheet stands at one of three stops: low, where the cloud has the screen; at rest; and
+// full, where the sheet has it. A finger moves it, and from where it is let go it goes on to
+// a stop. A tap on its grip takes it one stop up, and from full back to rest.
 
-function toggleSheet() {
-  if (gripMoved) return;
-  store.sheetOpen = !store.sheetOpen;
+const STOPS = ['low', 'rest', 'full'];
+// A finger that moved less than this has tapped (pixels); one that was faster than this has
+// thrown the sheet (pixels in a millisecond)
+const TAP = 8, THROW = 0.35;
+const app = ref(null), lowStop = ref(null), restStop = ref(null);
+const pulling = ref(false);
+// With no word selected the sheet starts with the list of words (see WordContext)
+const noWord = computed(() => !store.editing && !store.finishing && store.selected < 0);
+let pull = null;
+// The click that ends a pull is not a tap on what was under the finger
+let pulled = false;
+
+// How much of the sheet is in sight at a stop, in pixels. Zero where there is no sheet:
+// on a wide screen it is a column.
+const inSight = (stop) => (stop === 'full' ? sheet.value : stop === 'low' ? lowStop.value : restStop.value).offsetHeight;
+
+function stepSheet() {
+  store.sheet = store.sheet === 'rest' ? 'full' : 'rest';
 }
 
-// Pulling the grip up or down does the same as tapping it
-let gripStart = null;
-let gripMoved = false;
-
-function onGripDown(event) {
-  gripStart = event.clientY;
-  gripMoved = false;
-  event.target.setPointerCapture(event.pointerId);
+function onSheetDown(event) {
+  pulled = false;
+  if (!event.isPrimary || inSight('rest') === 0) return;
+  // A full sheet is pulled by its grip, the rest of it scrolls. What scrolls on its own is
+  // never a handle.
+  if (store.sheet === 'full' ? !event.target.closest('.grip') : event.target.closest('textarea')) return;
+  const from = inSight(store.sheet);
+  pull = { id: event.pointerId, y: event.clientY, from, at: from, moved: false, lastY: event.clientY, time: event.timeStamp, speed: 0 };
 }
 
-function onGripMove(event) {
-  if (gripStart === null || !event.buttons && event.pointerType === 'mouse') return;
-  const moved = event.clientY - gripStart;
-  if (Math.abs(moved) < 24) return;
-  store.sheetOpen = moved < 0;
-  gripStart = null;
-  gripMoved = true;
+function onSheetMove(event) {
+  if (!pull || event.pointerId !== pull.id) return;
+  const up = pull.y - event.clientY;
+  if (!pull.moved) {
+    if (Math.abs(up) < TAP) return;
+    pull.moved = true;
+    pulling.value = true;
+    sheet.value.setPointerCapture(pull.id);
+  }
+  const full = inSight('full');
+  pull.at = Math.max(inSight('low'), Math.min(full, pull.from + up));
+  if (event.timeStamp > pull.time) {
+    // How fast it goes down, evened out over the last moves
+    pull.speed = 0.6 * (event.clientY - pull.lastY) / (event.timeStamp - pull.time) + 0.4 * pull.speed;
+    pull.lastY = event.clientY;
+    pull.time = event.timeStamp;
+  }
+  sheet.value.style.transform = `translateY(${full - pull.at}px)`;
+  // What stands on the sheet (the caption of the cloud) goes with it, as far as its rest
+  app.value.style.setProperty('--cover', Math.min(pull.at, inSight('rest')) + 'px');
 }
 
-// A closed sheet always shows its top
-watch(() => store.sheetOpen, (open) => {
-  if (!open && sheet.value) sheet.value.scrollTop = 0;
+function onSheetUp(event) {
+  if (!pull || event.pointerId !== pull.id) return;
+  const { moved, at, speed } = pull;
+  pull = null;
+  if (!moved) return;
+  pulled = true;
+  const heights = STOPS.map(inSight);
+  let stop;
+  if (Math.abs(speed) > THROW) {
+    // Thrown, it goes to the next stop that way
+    stop = speed < 0 ? heights.findIndex((height) => height > at) : heights.findLastIndex((height) => height < at);
+    if (stop < 0) stop = speed < 0 ? STOPS.length - 1 : 0;
+  } else {
+    // Let go, to the nearest one
+    stop = heights.reduce((best, height, n) => (Math.abs(height - at) < Math.abs(heights[best] - at) ? n : best), 0);
+  }
+  store.sheet = STOPS[stop];
+  pulling.value = false;
+  sheet.value.style.transform = '';
+  app.value.style.removeProperty('--cover');
+}
+
+function onSheetClick(event) {
+  if (!pulled) return;
+  pulled = false;
+  event.stopPropagation();
+  event.preventDefault();
+}
+
+// A sheet that is not full always shows its top
+watch(() => store.sheet, (stop) => {
+  if (stop !== 'full' && sheet.value) sheet.value.scrollTop = 0;
 });
 
 // ---- Files dropped on the page --------------------------------------------------------
