@@ -1,0 +1,56 @@
+name: PR Preview
+
+# Per-PR preview of the website, entirely on GitHub (no external accounts or secrets).
+# On open/update: lint, test and build the website, and publish web/dist to
+# pr-preview/pr-<N>/ on the gh-pages branch, served at
+# https://anvaka.github.io/common-words/pr-preview/pr-<N>/, then post the link as a sticky
+# comment. On close: the action removes that folder again.
+#
+# This works because web/vite.config.js sets `base: './'`: the build uses relative links, so
+# the same dist is served from the root of the site and from a folder of it. A preview is on
+# the same origin as the site, so the proxy that repositories are read through answers it too.
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, closed]
+
+# Serialize per PR so an update doesn't race its own previous run.
+concurrency:
+  group: pr-preview-${{ github.event.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write       # push the preview to gh-pages
+  pull-requests: write  # comment the preview URL
+
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    # Forks can't push to gh-pages; only run for same-repo PRs.
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - uses: actions/checkout@v7
+
+      # Skip the build entirely on close (the action only removes the folder).
+      - uses: actions/setup-node@v7
+        if: github.event.action != 'closed'
+        with:
+          node-version: 24  # keep in sync with deploy.yml
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        if: github.event.action != 'closed'
+        working-directory: web
+      - run: npm run lint
+        if: github.event.action != 'closed'
+        working-directory: web
+      - run: npm test
+        if: github.event.action != 'closed'
+        working-directory: web
+      - run: npm run build
+        if: github.event.action != 'closed'
+        working-directory: web
+
+      - name: Deploy / update / remove preview
+        uses: rossjrw/pr-preview-action@v1
+        with:
+          source-dir: web/dist

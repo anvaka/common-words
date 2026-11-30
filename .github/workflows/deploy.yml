@@ -1,0 +1,47 @@
+name: Deploy to GitHub Pages
+
+# Production deploy. On every push to master: lint, test and build the website, and publish
+# web/dist to the ROOT of the gh-pages branch, which GitHub Pages serves at
+# https://anvaka.github.io/common-words/. Per-PR previews live under pr-preview/ in the same
+# branch (see preview.yml): clean-exclude keeps this deploy from wiping them, and
+# force: false adds a commit instead of rewriting history, so the two workflows don't clobber
+# each other.
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gh-pages-deploy
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          # Keep in sync with preview.yml. Vite needs Node 20.19 or newer.
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      # A failure here means web/dist is never published: the site keeps the last good build.
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - name: Publish to gh-pages
+        uses: JamesIves/github-pages-deploy-action@v4
+        with:
+          folder: web/dist
+          branch: gh-pages
+          clean: true
+          clean-exclude: pr-preview/
+          force: false
