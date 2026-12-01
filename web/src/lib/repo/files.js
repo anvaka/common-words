@@ -114,8 +114,9 @@ export function kindOf(path) {
  * What a repository is written in: the kind of file there are most of among `paths`, code
  * before documentation. A repository that is named after a language it has files of is of
  * that language, whatever most of its files are: facebook/react is React, lua/lua is Lua.
- * `called` is its name ("owner/name", or the name of a folder). Gives {name, letters, logo},
- * or null when no file is of a kind that is read.
+ * `called` is its name ("owner/name", or the name of a folder). Gives {name, letters, logo,
+ * named}, `named` when it is the language it is named after; or null when no file is of a
+ * kind that is read.
  */
 export function mainLanguage(paths, called = '') {
   const tally = new Map();
@@ -135,7 +136,31 @@ export function mainLanguage(paths, called = '') {
   const own = called.slice(called.lastIndexOf('/') + 1).toLowerCase();
   const named = ranked.find(([kind]) => !kind.docs && kind.name.toLowerCase() === own);
   const { name, letters, logo } = (named || ranked[0])[0];
-  return { name, letters, logo };
+  return { name, letters, logo, named: !!named };
+}
+
+// The pictures that a browser can draw
+const PICTURE = /\.(svg|png|jpe?g|gif|webp|avif)$/i;
+// (What its people took from others is not a picture of theirs)
+const TAKEN = /(^|\/)(node_modules|bower_components|vendor|third[_-]?party)\//i;
+
+/**
+ * The pictures among `paths`, the likeliest mark of the repository first: the ones that
+ * are called a logo or an icon, or by the name of the repository (`called`: "owner/name"),
+ * come before the others, and the ones near its top before the ones deep inside.
+ */
+export function picturesOf(paths, called = '') {
+  // (next.js is called next)
+  const own = called.slice(called.lastIndexOf('/') + 1).toLowerCase().replace(/\.[a-z]+$/, '');
+  const found = [];
+  for (const path of paths) {
+    if (!PICTURE.test(path) || TAKEN.test(path)) continue;
+    const name = path.slice(path.lastIndexOf('/') + 1).toLowerCase();
+    const mark = /logo|icon/.test(name) || (own.length > 1 && name.startsWith(own));
+    found.push({ path, mark, depth: path.split('/').length });
+  }
+  found.sort((a, b) => b.mark - a.mark || a.depth - b.depth || a.path.length - b.path.length || (a.path < b.path ? -1 : 1));
+  return found.map((picture) => picture.path);
 }
 
 // A file of code is written by people when its lines are short. That is how the words of

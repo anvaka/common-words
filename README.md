@@ -38,8 +38,10 @@ print sends a picture of the cloud to the print shop.
 Paste the address of a repository on GitHub instead of a text, and the website reads the
 repository. It can draw four things: the words of its **code**, of its **docs**, of its
 **commit** messages, and the **people** who wrote it, sized by commits. The cloud takes
-the shape of the language the repository is written in. Click a word to see the lines it
-is used in; each line is a link to its place on GitHub.
+the shape of the picture that the organization that owns the repository has on GitHub, or
+of the language the repository is written in; you can also choose one of the pictures that
+are in the repository. Click a word to see the lines it is used in;
+each line is a link to its place on GitHub.
 
 ![the words of rust-analyzer](https://raw.githubusercontent.com/anvaka/common-words/master/docs/repository.png)
 
@@ -49,8 +51,9 @@ A repository also has a link of its own:
 (`read` is `code`, `docs`, `log` or `people`).
 
 The code is counted the way the languages were: lines shorter than 120 characters, no
-license text, case sensitive. Nothing is stored anywhere: your browser reads the
-repository from GitHub each time.
+license text, case sensitive. The words that are common in all code (`if`, `return`, `the`:
+the 100 most used words of each language) are left out, until you ask for them. Nothing is
+stored anywhere: your browser reads the repository from GitHub each time.
 
 ### Private code
 

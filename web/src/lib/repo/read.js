@@ -1,6 +1,7 @@
-// Reads a repository and counts its words. There are two things to read, and each is read
-// only when someone asks for it:
+// Reads a repository and counts its words. There are three things to read, and each is
+// read only when someone asks for it:
 //
+// - its pictures, the likeliest of them: one can be the shape of the cloud;
 // - its files as they are now, which give the words of its code and of its documentation.
 //   The words of the code come twice: all of them, and without the ones that are common
 //   in code (see commonCodeWords.js), which are much the same in every repository;
@@ -27,7 +28,7 @@ import { wordCounter } from '../count.js';
 import { proseWords, linesOf, MAX_WORDS, LINES_PER_WORD } from '../corpus.js';
 import { commonWords } from '../commonWords.js';
 import { commonInCode } from '../commonCodeWords.js';
-import { kindOf, mainLanguage, codeWords, isBinary, proseOf, withoutAddresses, LINE_AT_MOST } from './files.js';
+import { kindOf, mainLanguage, picturesOf, codeWords, isBinary, proseOf, withoutAddresses, LINE_AT_MOST } from './files.js';
 
 // How much text is enough, in bytes: more of it does not change which words are used most
 const ENOUGH = { code: 24e6, docs: 6e6 };
@@ -38,6 +39,8 @@ const BATCH = 6e6, FIRST_BATCH = 1.5e6;
 const PATIENCE = 20000;
 // How many commits are enough, and how long they are waited for
 const COMMITS = { enough: 20000, within: 10000 };
+// How many pictures are read, about how many bytes they are, and how long they are waited for
+const PICTURES = { most: 20, about: 6e6, within: 8000 };
 // A place in a file as one number: the file's, then the line's
 const LINES = 1048576;
 
@@ -132,9 +135,11 @@ export async function readFiles(source, name, tell = () => {}) {
   tell({ text: 'Counting the words', share: 1, path: '' }, true);
 
   const links = source.links;
+  const paths = files.map((file) => file.path);
   const facts = {
     files: files.length,
-    language: mainLanguage(files.map((file) => file.path), name),
+    language: mainLanguage(paths, name),
+    pictures: picturesOf(paths, name).length,
     code: { files: read.code.files, of: all.code },
     docs: { files: read.docs.files, of: all.docs }
   };
@@ -176,7 +181,7 @@ export async function readHistory(source, name, tell = () => {}) {
     return {
       branch: head.branch,
       commit: head.oid,
-      facts: { files: files.length, language: mainLanguage(files.map((file) => file.path), name) },
+      facts: { files: files.length, language: mainLanguage(files.map((file) => file.path), name), pictures: picturesOf(files.map((file) => file.path), name).length },
       readings: { log: null, people: null }
     };
   }
@@ -238,6 +243,7 @@ export async function readHistory(source, name, tell = () => {}) {
     facts: {
       files: files.length,
       language: mainLanguage(files.map((file) => file.path), name),
+      pictures: picturesOf(files.map((file) => file.path), name).length,
       commits: written,
       wholeHistory: whole,
       people: people.size
@@ -259,6 +265,30 @@ export async function readHistory(source, name, tell = () => {}) {
       }
     }
   };
+}
+
+/**
+ * The likeliest pictures of the repository (see picturesOf in files.js). Resolves to
+ * {pictures: [{path, data}], of}: the bytes of each that arrived, and how many pictures
+ * the repository has in all.
+ */
+export async function readPictures(source, name) {
+  const head = await source.head();
+  const files = await source.files(head.oid);
+  const oidOf = new Map(files.map((file) => [file.path, file.oid]));
+  const all = picturesOf(files.map((file) => file.path), name);
+  // The same picture under two names is one picture
+  const wanted = new Map();
+  for (const path of all) {
+    if (!wanted.has(oidOf.get(path))) wanted.set(oidOf.get(path), path);
+    if (wanted.size === PICTURES.most) break;
+  }
+  if (wanted.size === 0) return { pictures: [], of: 0 };
+  const blobs = await source.blobs([...wanted.keys()], { about: PICTURES.about, within: PICTURES.within }, () => {});
+  const data = new Map(blobs.map((blob) => [blob.oid, blob.data]));
+  const pictures = [];
+  for (const [oid, path] of wanted) if (data.has(oid)) pictures.push({ path, data: data.get(oid) });
+  return { pictures, of: all.length };
 }
 
 // The lines of a commit message that its author wrote: the lines git and its tools put
