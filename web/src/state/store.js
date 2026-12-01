@@ -215,7 +215,7 @@ function takeRepo(address) {
   address.lang = OWN;
   const own = store.own;
   const read = findReading(address.read) ? address.read : readings[0].id;
-  const skip = address.without === 'common';
+  const skip = address.with !== 'common';
   const same = !own.folder && (repoOf(own.text) || '').toLowerCase() === name.toLowerCase();
   if (same && own.read === read && skipsCommon() === skip) return false;
   if (!same) {
@@ -243,7 +243,7 @@ function address(word, step = false) {
     // A repository is all there in its address, so its page has a link like a language's
     repo,
     read: repo && store.own.read !== readings[0].id ? store.own.read : null,
-    without: repo && skipsCommon() ? 'common' : null,
+    with: repo && !skipsCommon() ? 'common' : null,
     word,
     // The first deal is the one a cloud opens with: it is not written
     deal: style.deal || null,
@@ -544,12 +544,13 @@ export function setSkipCommon(skip) {
 }
 
 /**
- * Whether the common words are left out. Until someone chooses: of prose they are, and of
- * code they are not, a repository's too.
+ * Whether the common words are left out. Until someone chooses, they are: of prose, and of
+ * a repository, whose code says more about it without the words that all code has. Code
+ * that is pasted keeps them.
  */
 export function skipsCommon() {
   if (store.own.skipCommon !== null) return store.own.skipCommon;
-  return !ownRepo() && !looksLikeCode(store.own.text);
+  return !!ownRepo() || !looksLikeCode(store.own.text);
 }
 
 /** A picture file becomes the shape. Rejects when the file is not a picture. */

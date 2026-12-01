@@ -6,9 +6,10 @@
 // shareLink.js); it is read once and then leaves the address. `panel` says what the column
 // is doing: 'edit' (the visitor's own text) or 'save'. `repo` is a repository on GitHub
 // (owner/name) whose words are shown, `read` what is read of it (see lib/repo/index.js), and
-// `without` is 'common' when the common words of its code are left out.
+// `with` is 'common' when the common words of its code are counted too: they are left out
+// until someone asks for them. (Older links say `without=common`, which is how it is now.)
 
-const READ = ['lang', 'year', 'word', 'look', 'face', 'runs', 'deal', 'edits', 'card', 'panel', 'repo', 'read', 'without'];
+const READ = ['lang', 'year', 'word', 'look', 'face', 'runs', 'deal', 'edits', 'card', 'panel', 'repo', 'read', 'with'];
 const WRITTEN = READ.filter((key) => key !== 'card');
 
 export function readAddress() {
