@@ -17,6 +17,25 @@ export function wordCounter({ wordsOf, fold = false, skip = null, once = false }
   const places = new Map();
   const times = [], sources = [];
   const keyOf = fold ? (form) => form.toLowerCase() : (form) => form;
+  // word -> {count, forms: how it is written -> count}, of every word there is. Counted
+  // once for all the answers that are asked for.
+  let counts = null;
+
+  function counted() {
+    if (counts) return counts;
+    counts = new Map();
+    for (const [line, place] of places) {
+      const weight = once ? 1 : times[place];
+      for (const form of wordsOf(line)) {
+        const key = keyOf(form);
+        let entry = counts.get(key);
+        if (!entry) counts.set(key, entry = { count: 0, forms: fold ? new Map() : null });
+        entry.count += weight;
+        if (fold) entry.forms.set(form, (entry.forms.get(form) || 0) + weight);
+      }
+    }
+    return counts;
+  }
 
   return {
     /** One line. `source` says where it is from; of equal lines the first one's is kept. */
@@ -29,31 +48,26 @@ export function wordCounter({ wordsOf, fold = false, skip = null, once = false }
       } else {
         times[place]++;
       }
+      counts = null;
     },
 
     /**
      * {words, total, different}: the `most` most used words, the most used first, each
      * {text, weight, lines: [[line, times, source], ...]} with its `linesPerWord` most
-     * written lines; how many words were counted, and how many different ones.
+     * written lines; how many words were counted, and how many different ones. `without`
+     * is the words to leave out this time, where they are not the ones of `skip`: the same
+     * lines can be asked about with and without them.
      */
-    result(most, linesPerWord) {
-      // word -> {count, forms: how it is written -> count}
-      const counts = new Map();
+    result(most, linesPerWord, without = skip) {
+      const kept = [];
       let total = 0;
-      for (const [line, place] of places) {
-        const weight = once ? 1 : times[place];
-        for (const form of wordsOf(line)) {
-          const key = keyOf(form);
-          if (skip && skip.has(key)) continue;
-          let entry = counts.get(key);
-          if (!entry) counts.set(key, entry = { count: 0, forms: fold ? new Map() : null });
-          entry.count += weight;
-          if (fold) entry.forms.set(form, (entry.forms.get(form) || 0) + weight);
-          total += weight;
-        }
+      for (const entry of counted()) {
+        if (without && without.has(entry[0])) continue;
+        kept.push(entry);
+        total += entry[1].count;
       }
-
-      const top = [...counts].sort((a, b) => b[1].count - a[1].count || (a[0] < b[0] ? -1 : 1)).slice(0, most);
+      const different = kept.length;
+      const top = kept.sort((a, b) => b[1].count - a[1].count || (a[0] < b[0] ? -1 : 1)).slice(0, most);
       const words = new Map();
       for (const [key, entry] of top) {
         let text = key, best = 0;
@@ -80,7 +94,7 @@ export function wordCounter({ wordsOf, fold = false, skip = null, once = false }
         }
       }
       for (const word of words.values()) keepBest(word.lines);
-      return { words: [...words.values()], total, different: counts.size };
+      return { words: [...words.values()], total, different };
     }
   };
 }

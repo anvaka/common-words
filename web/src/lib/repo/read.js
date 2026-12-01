@@ -1,7 +1,9 @@
 // Reads a repository and counts its words. There are two things to read, and each is read
 // only when someone asks for it:
 //
-// - its files as they are now, which give the words of its code and of its documentation;
+// - its files as they are now, which give the words of its code and of its documentation.
+//   The words of the code come twice: all of them, and without the ones that are common
+//   in code (see commonCodeWords.js), which are much the same in every repository;
 // - its newest commits, which give the words of their messages, and the people who wrote
 //   them.
 //
@@ -24,6 +26,7 @@
 import { wordCounter } from '../count.js';
 import { proseWords, linesOf, MAX_WORDS, LINES_PER_WORD } from '../corpus.js';
 import { commonWords } from '../commonWords.js';
+import { commonInCode } from '../commonCodeWords.js';
 import { kindOf, mainLanguage, codeWords, isBinary, proseOf, withoutAddresses, LINE_AT_MOST } from './files.js';
 
 // How much text is enough, in bytes: more of it does not change which words are used most
@@ -45,8 +48,9 @@ const count = (n) => n.toLocaleString('en-US');
  * The words of the files of the repository that is called `name`, read from `source`.
  * `tell` hears how it goes: ({text, share, path}, now), `share` from 0 to 1, or null while
  * nobody knows; `now` for news that must not wait. Resolves to
- * {branch, commit, facts, readings: {code, docs}}, each reading a corpus (see corpus.js),
- * or null when the repository has nothing of the kind.
+ * {branch, commit, facts, readings: {code, uncommon, docs}}, each reading a corpus (see
+ * corpus.js), or null when the repository has nothing of the kind. `uncommon` is the code
+ * without its common words.
  */
 export async function readFiles(source, name, tell = () => {}) {
   tell({ text: 'Looking at what is in it', share: null, path: '' }, true);
@@ -130,7 +134,7 @@ export async function readFiles(source, name, tell = () => {}) {
   const links = source.links;
   const facts = {
     files: files.length,
-    language: mainLanguage(files.map((file) => file.path)),
+    language: mainLanguage(files.map((file) => file.path), name),
     code: { files: read.code.files, of: all.code },
     docs: { files: read.docs.files, of: all.docs }
   };
@@ -138,11 +142,16 @@ export async function readFiles(source, name, tell = () => {}) {
   const from = (part, files, whole) => (read[part].files < all[part]
     ? `${count(read[part].files)} of the ${count(all[part])} ${files} of ${name}`
     : `the ${whole} of ${name}`);
+  const lineOfCode = links && ((place) => `${links.file(head.oid, codePaths[Math.floor(place / LINES)])}#L${place % LINES}`);
   const readings = {
-    code: corpusOf(code, name, 'uses', links && ((place) => `${links.file(head.oid, codePaths[Math.floor(place / LINES)])}#L${place % LINES}`), (n) => ({
+    code: corpusOf(code, name, 'uses', lineOfCode, (n) => ({
       caption: `The ${n} most used words in ${from('code', 'files of code', 'code')}, sized by use`,
       shortCaption: `Words of the code of ${name}`
     })),
+    uncommon: corpusOf(code, name, 'uses', lineOfCode, (n) => ({
+      caption: `The ${n} most used words in ${from('code', 'files of code', 'code')}, without the words common in code`,
+      shortCaption: `Words of the code of ${name}`
+    }), commonInCode),
     docs: corpusOf(docs, name, 'times', links && ((n) => links.file(head.oid, docPaths[n])), (n) => ({
       caption: `The ${n} most used words in ${from('docs', 'files of documentation', 'documentation')}`,
       shortCaption: `Words of the documentation of ${name}`
@@ -167,7 +176,7 @@ export async function readHistory(source, name, tell = () => {}) {
     return {
       branch: head.branch,
       commit: head.oid,
-      facts: { files: files.length, language: mainLanguage(files.map((file) => file.path)) },
+      facts: { files: files.length, language: mainLanguage(files.map((file) => file.path), name) },
       readings: { log: null, people: null }
     };
   }
@@ -228,7 +237,7 @@ export async function readHistory(source, name, tell = () => {}) {
     commit: head.oid,
     facts: {
       files: files.length,
-      language: mainLanguage(files.map((file) => file.path)),
+      language: mainLanguage(files.map((file) => file.path), name),
       commits: written,
       wholeHistory: whole,
       people: people.size
@@ -263,9 +272,10 @@ function messageLines(message) {
   return linesOf(withoutAddresses(paragraphs.join('\n')));
 }
 
-// `link` gives where a line is from as an address on the web; null: there is none
-function corpusOf(counter, title, unit, link, captions) {
-  const { words, total, different } = counter.result(MAX_WORDS, LINES_PER_WORD);
+// `link` gives where a line is from as an address on the web; null: there is none.
+// `without` is words to leave out, where the counter does not say which.
+function corpusOf(counter, title, unit, link, captions, without) {
+  const { words, total, different } = counter.result(MAX_WORDS, LINES_PER_WORD, without);
   if (words.length === 0) return null;
   for (const word of words) word.lines = word.lines.map(([line, times, place]) => (link ? [line, times, link(place)] : [line, times]));
   return Object.assign({ title, unit, words, total, different }, captions(count(words.length)));

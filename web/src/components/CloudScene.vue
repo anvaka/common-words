@@ -140,7 +140,8 @@ defineExpose({ fit, savePNG, saveSVG, pagePicture });
 // A repository takes a while to read. The cloud that is still on screen steps back while
 // it is read, until the new one is drawn or the page says that there will be none.
 const steppedBack = ref(false);
-watch(() => !!(store.repo && store.repo.status === 'reading'), (reading) => {
+const beingRead = () => !!(store.repo && store.repo.status === 'reading');
+watch(beingRead, (reading) => {
   if (reading) steppedBack.value = true;
 });
 watch(() => store.status, (status) => {
@@ -204,7 +205,9 @@ async function rebuild() {
   const newShape = shape !== shownShape;
   // Words that were there move to their new places, the others grow in, largest first
   layer.setCloud(cloud, !calmQuery.matches);
-  steppedBack.value = false;
+  // (The old words can be drawn again while the new ones are read, in the look that the
+  // new ones will have: they stay back)
+  steppedBack.value = beingRead();
   shownCorpus = corpus;
   shownShape = shape;
   shownMake = make;

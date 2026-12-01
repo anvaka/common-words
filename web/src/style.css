@@ -336,8 +336,11 @@ b { font-weight: 650; }
   display: flex;
   align-items: center;
   gap: 12px;
-  white-space: nowrap;
+  /* As wide as what it says, and never wider than the room there is */
+  width: max-content;
+  max-width: min(560px, calc(100% - 32px));
 }
+.trouble .link { flex-shrink: 0; white-space: nowrap; }
 
 /* What is being read, and how far it is, where the cloud will be. The cloud that is still
    there steps back for it. */
@@ -635,6 +638,8 @@ a.line-parts:hover, a.line-parts:focus-visible { color: var(--ink); background: 
   gap: 10px;
   padding: 12px 16px 20px;
 }
+/* Nothing in it is squeezed when the window is short: the editor scrolls */
+.editor > * { flex-shrink: 0; }
 .editor-head { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
 .editor h2 { font-size: 18px; font-weight: 650; }
 .editor h3 { font-size: 13px; font-weight: 600; color: var(--ink-2); margin-top: 8px; }
@@ -667,24 +672,35 @@ a.line-parts:hover, a.line-parts:focus-visible { color: var(--ink); background: 
 .note .link { min-height: 28px; font-size: 13px; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 
 .examples { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+/* A card is a tile like a shape's; the look of the example is on the piece of paper in it */
 .example {
-  height: 62px;
+  height: 66px;
   padding: 0 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  border: 1px solid var(--rule);
+  gap: 5px;
+  background: var(--tile);
+  border: 1px solid transparent;
   border-radius: 6px;
-  font-size: 13px;
-  font-weight: 500;
+  color: var(--ink-2);
+  font-size: 12px;
   white-space: nowrap;
 }
-.example svg { height: 24px; max-width: 44px; }
-.example-letters { font: 900 22px/24px var(--ui); height: 24px; }
-.example:hover { border-color: var(--ink-2); }
-.example.chosen { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.example-paper {
+  width: 56px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--rule);
+}
+.example-paper svg { height: 20px; max-width: 40px; fill: currentColor; }
+.example-letters { font: 900 18px/20px var(--ui); }
+.example-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.example:hover { background: var(--tile-over); }
+.example.chosen { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); }
 
 .button {
   min-height: 44px;
@@ -699,6 +715,7 @@ a.line-parts:hover, a.line-parts:focus-visible { color: var(--ink); background: 
 
 .check { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
 .check input { width: 18px; height: 18px; margin: 0; accent-color: var(--ink); }
+.check.away { visibility: hidden; }
 
 .shapes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
 .shape {
