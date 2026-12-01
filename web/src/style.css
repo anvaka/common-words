@@ -733,6 +733,24 @@ a.line-parts:hover, a.line-parts:focus-visible { color: var(--ink); background: 
   color: var(--ink-2);
 }
 .shape svg { height: 24px; max-width: 40px; fill: var(--ink-2); }
+.shape img { height: 24px; max-width: 40px; object-fit: contain; }
+
+/* The pictures of a repository, on a ground that shows a white mark and a black one */
+.pictures { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.picture {
+  height: 44px;
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #9aa1ab;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+.picture img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.picture:hover { background: #868e99; }
+.picture.chosen { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
 .shape-letters { font: 900 20px/24px var(--ui); height: 24px; }
 .shape:hover { background: var(--tile-over); }
 .shape.chosen { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); color: var(--ink); }

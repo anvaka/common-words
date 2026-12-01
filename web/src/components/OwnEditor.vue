@@ -69,9 +69,15 @@
 
     <h3>Shape</h3>
     <div class="shapes">
-      <!-- A repository comes in the shape of the language it is written in -->
+      <!-- A repository comes in the picture of whoever owns it, or in the shape of the
+           language it is written in -->
+      <button type="button" class="shape" v-if="picture" :class="{ chosen: pictureChosen }" :aria-pressed="pictureChosen"
+        :title="`The picture of ${picture.of} on GitHub`" @click="setOwnShape('owner')">
+        <img :src="picture.thumb" alt="" aria-hidden="true">
+        <span>Owner</span>
+      </button>
       <button type="button" class="shape" v-if="repo" :class="{ chosen: logoChosen }" :aria-pressed="logoChosen"
-        @click="setOwnShape('logo')">
+        @click="setOwnShape('language')">
         <span class="shape-letters" aria-hidden="true" :style="lettersSize">{{ language ? language.letters : '{ }' }}</span>
         <span>Language</span>
       </button>
@@ -100,6 +106,31 @@
     </label>
     <p class="note" v-if="shapeNote">{{ shapeNote }}</p>
 
+    <!-- The pictures that are in the repository: any of them can be the shape -->
+    <template v-if="picturesIn">
+      <p class="note with-link" v-if="!pictures">
+        <button type="button" class="link" @click="findPictures">Choose from the {{ picturesIn === 1 ? 'picture' : n(picturesIn) + ' pictures' }} in the repository</button>
+      </p>
+      <p class="note" v-else-if="pictures.status === 'reading'" role="status">Looking at the pictures in the repository…</p>
+      <p class="note with-link" v-else-if="pictures.status === 'error'" role="status">
+        <span>The pictures did not come.</span>
+        <span class="note-links"><button type="button" class="link" @click="findPictures">Try again</button></span>
+      </p>
+      <template v-else>
+        <h3>Pictures in the repository</h3>
+        <div class="pictures">
+          <button type="button" v-for="(picture, index) in pictures.list" :key="picture.path" class="picture"
+            :class="{ chosen: store.own.image && store.own.imageName === picture.path }"
+            :aria-pressed="!!store.own.image && store.own.imageName === picture.path"
+            :title="picture.path" :aria-label="picture.path" @click="setOwnPicture(index)">
+            <img :src="picture.thumb" alt="">
+          </button>
+        </div>
+        <p class="note" v-if="pictures.list.length === 0">None of them can be drawn here.</p>
+        <p class="note" v-else-if="pictures.of > pictures.list.length">The {{ pictures.list.length }} likeliest of its {{ n(pictures.of) }} pictures.</p>
+      </template>
+    </template>
+
     <input type="file" ref="textFile" accept=".txt,.md,.csv,.json,.html,.xml,text/*" hidden @change="openText">
     <input type="file" ref="pictureFile" accept="image/*" hidden @change="openPicture">
   </section>
@@ -109,7 +140,7 @@
 import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import {
   store, isOwn, doneEditing, setOwnText, setOwnShape, setOwnLetters, setOwnImage, setSkipCommon, skipsCommon,
-  setOwnRead, setOwnFolder, useExample, useKept, exampleInUse, clearOwn
+  setOwnRead, setOwnFolder, useExample, useKept, exampleInUse, clearOwn, repoShapeShown, findPictures, setOwnPicture
 } from '../state/store.js';
 import { repoOf, readings } from '../lib/repo/index.js';
 import { canChooseFolder, chooseFolder, openFolder } from '../lib/repo/folder.js';
@@ -156,7 +187,13 @@ const lettersChosen = computed(() => !store.own.image && store.own.shape === 'le
 // The repository that the text is the address of, when one is there
 const repo = computed(() => (store.repo && store.repo.status !== 'missing' ? store.repo : null));
 const language = computed(() => (repo.value && repo.value.facts.language) || null);
-const logoChosen = computed(() => !store.own.image && store.own.shape === 'logo');
+const logoChosen = computed(() => repoShapeShown() === 'language');
+// The picture of whoever owns it, when there is one with a shape: {of, thumb}
+const picture = computed(() => (repo.value && repo.value.facts.picture) || null);
+const pictureChosen = computed(() => repoShapeShown() === 'owner');
+// How many pictures the repository has, and the ones the visitor asked to see
+const picturesIn = computed(() => (repo.value && repo.value.facts.pictures) || 0);
+const pictures = computed(() => (repo.value && store.pictures && store.pictures.key === repo.value.key ? store.pictures : null));
 // The letters of a language are as large as the tile has room for: JS, or SVELTE
 const lettersSize = computed(() => ({ fontSize: Math.min(20, 54 / (language.value ? language.value.letters.length : 3)) + 'px' }));
 // How much of it has arrived, 0 to 1; null while nobody knows
@@ -244,6 +281,7 @@ const readNote = computed(() => {
 const shapeNote = computed(() => {
   // Only where the choice does something that cannot be seen at once
   if (store.own.image) return `${store.own.imageName}. Pictures with a clear outline on a plain background work best.`;
+  if (pictureChosen.value) return `The picture of ${picture.value.of} on GitHub.`;
   if (store.own.shape === 'page' && !lettersChosen.value) return 'Fills the whole poster, card, mug or screen you save it as.';
   return '';
 });
