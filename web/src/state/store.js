@@ -497,6 +497,18 @@ export function setOwnText(text) {
   if (was && !now) own.skipCommon = null;
   saveOwn();
   if (text.trim()) showOwn();
+  else nothingToRead();
+}
+
+// Nothing is written any more: what was being read of a repository is read for nobody.
+// The cloud that is on the page stays.
+function nothingToRead() {
+  readOnly(null);
+  if (store.repo && store.repo.status === 'reading') {
+    lastLoad++;
+    store.status = 'ready';
+  }
+  store.repo = null;
 }
 
 /**
@@ -647,7 +659,7 @@ export function clearOwn() {
   // with the choices that were made for this one
   Object.assign(store.own, readStyle(null), { text: '', folder: null, edits: [], title: '', note: '' });
   if (store.own.shape === 'logo') store.own.shape = plainShapes[0].id;
-  store.repo = null;
+  nothingToRead();
   saveOwn();
 }
 

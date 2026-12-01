@@ -166,11 +166,16 @@ const progress = computed(() => {
   return news ? news.share : null;
 });
 
-// The cloud follows the typing, a moment after the last key
-watch(text, (value) => {
+// The cloud follows the typing, a moment after the last key. A repository is read from far
+// away, and a half-typed address is the address of another one: an address that is being
+// typed waits until the typing has plainly stopped. One that arrives whole (pasted,
+// dropped) has nothing to wait for.
+const SOON = 250, STOPPED = 700;
+watch(text, (value, before) => {
   if (value === store.own.text) return;
   clearTimeout(timer);
-  timer = setTimeout(() => setOwnText(value), 250);
+  const typed = Math.abs(value.length - before.length) <= 1;
+  timer = setTimeout(() => setOwnText(value), typed && repoOf(value) ? STOPPED : SOON);
 });
 // A file dropped on the page, or an example, arrives through the store
 watch(() => store.own.text, (value) => {
