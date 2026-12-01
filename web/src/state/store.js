@@ -215,8 +215,9 @@ function takeRepo(address) {
   address.lang = OWN;
   const own = store.own;
   const read = findReading(address.read) ? address.read : readings[0].id;
+  const skip = address.without === 'common';
   const same = !own.folder && (repoOf(own.text) || '').toLowerCase() === name.toLowerCase();
-  if (same && own.read === read) return false;
+  if (same && own.read === read && skipsCommon() === skip) return false;
   if (!same) {
     keepOwn();
     // It is drawn the way the address says
@@ -225,6 +226,7 @@ function takeRepo(address) {
     });
   }
   own.read = read;
+  if (skipsCommon() !== skip) own.skipCommon = skip;
   saveOwn();
   return true;
 }
@@ -241,6 +243,7 @@ function address(word, step = false) {
     // A repository is all there in its address, so its page has a link like a language's
     repo,
     read: repo && store.own.read !== readings[0].id ? store.own.read : null,
+    without: repo && skipsCommon() ? 'common' : null,
     word,
     // The first deal is the one a cloud opens with: it is not written
     deal: style.deal || null,
@@ -485,11 +488,13 @@ export function setOwnText(text) {
   // drawn the way every cloud is until someone chooses. The shape goes when it does.
   if (now && !(was && was.key === onGitHub(now).key)) {
     Object.assign(own, readStyle(null), {
-      shape: 'logo', image: null, imageName: '', read: readings[0].id, edits: [], title: '', note: ''
+      shape: 'logo', image: null, imageName: '', read: readings[0].id, skipCommon: null, edits: [], title: '', note: ''
     });
   } else if (!now && own.shape === 'logo') {
     own.shape = plainShapes[0].id;
   }
+  // Which words are common is another question for a text than for a repository
+  if (was && !now) own.skipCommon = null;
   saveOwn();
   if (text.trim()) showOwn();
 }
@@ -538,8 +543,13 @@ export function setSkipCommon(skip) {
   if (store.own.text.trim()) showOwn();
 }
 
+/**
+ * Whether the common words are left out. Until someone chooses: of prose they are, and of
+ * code they are not, a repository's too.
+ */
 export function skipsCommon() {
-  return store.own.skipCommon === null ? !looksLikeCode(store.own.text) : store.own.skipCommon;
+  if (store.own.skipCommon !== null) return store.own.skipCommon;
+  return !ownRepo() && !looksLikeCode(store.own.text);
 }
 
 /** A picture file becomes the shape. Rejects when the file is not a picture. */
@@ -709,7 +719,8 @@ async function repoCorpus(repo, load) {
     if (load !== lastLoad) return null;
     const facts = Object.assign({}, known, read.facts, { has: Object.assign({}, known.has, has(read.readings)) });
     store.repo = { key, name, local, status: 'ready', progress: null, facts };
-    const corpus = read.readings[reading.id];
+    // The code can be shown without its common words; where nothing is left, with them
+    const corpus = (reading.id === 'code' && skipsCommon() && read.readings.uncommon) || read.readings[reading.id];
     if (corpus) return markRaw(Object.assign({ repo: name }, corpus));
     // Nothing of the kind is in it (code, in a repository of documents; a history, in a
     // folder without git): the first thing that it may have is read instead
@@ -727,7 +738,9 @@ async function repoCorpus(repo, load) {
     }
     store.repo = { key, name, local, status: 'error', progress: null, facts: known };
     store.status = 'error';
-    store.error = `Could not read ${name}: ${error.message}.`;
+    // GitHub, or the way to it, can be busy. A copy on the visitor's computer needs neither.
+    store.error = local ? `Could not read ${name}: ${error.message}.`
+      : `Could not read ${name} from GitHub: ${error.message}. A folder of it on your computer can be dropped on the page instead.`;
     console.error(error);
     return null;
   }

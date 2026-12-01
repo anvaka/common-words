@@ -4,8 +4,8 @@
 // [name, the ends of its files' names, the language of this site whose logo it has]
 const CODE = [
   ['JavaScript', 'js mjs cjs', 'js'],
-  ['React', 'jsx', 'jsx'],
-  ['TypeScript', 'ts tsx mts cts'],
+  ['React', 'jsx tsx', 'jsx'],
+  ['TypeScript', 'ts mts cts'],
   ['CSS', 'css', 'css'],
   ['Sass', 'scss sass'],
   ['Less', 'less'],
@@ -112,9 +112,12 @@ export function kindOf(path) {
 
 /**
  * What a repository is written in: the kind of file there are most of among `paths`, code
- * before documentation. {name, letters, logo}, or null when no file is of a kind that is read.
+ * before documentation. A repository that is named after a language it has files of is of
+ * that language, whatever most of its files are: facebook/react is React, lua/lua is Lua.
+ * `called` is its name ("owner/name", or the name of a folder). Gives {name, letters, logo},
+ * or null when no file is of a kind that is read.
  */
-export function mainLanguage(paths) {
+export function mainLanguage(paths, called = '') {
   const tally = new Map();
   let headers = 0;
   for (const path of paths) {
@@ -129,7 +132,9 @@ export function mainLanguage(paths) {
   if (headers) tally.set(beside, (tally.get(beside) || 0) + headers);
   const ranked = [...tally].sort((a, b) => a[0].docs - b[0].docs || b[1] - a[1]);
   if (ranked.length === 0) return null;
-  const { name, letters, logo } = ranked[0][0];
+  const own = called.slice(called.lastIndexOf('/') + 1).toLowerCase();
+  const named = ranked.find(([kind]) => !kind.docs && kind.name.toLowerCase() === own);
+  const { name, letters, logo } = (named || ranked[0])[0];
   return { name, letters, logo };
 }
 

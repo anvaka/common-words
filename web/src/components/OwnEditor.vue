@@ -28,6 +28,11 @@
           @click="setOwnRead(reading.id)">{{ reading.name }}</button>
       </div>
       <p class="note read-note" :class="{ busy: repo.status === 'reading' }">{{ readNote }}</p>
+      <!-- It is there for the other readings too, unseen: nothing below moves -->
+      <label class="check" :class="{ away: store.own.read !== 'code' }">
+        <input type="checkbox" :checked="skipsCommon()" @change="setSkipCommon($event.target.checked)">
+        <span>Leave out common words <small>if, return, the…</small></span>
+      </label>
     </template>
     <label class="check" v-else>
       <input type="checkbox" :checked="skipsCommon()" @change="setSkipCommon($event.target.checked)">
@@ -38,11 +43,14 @@
       <h3>Your texts</h3>
       <div class="examples">
         <button type="button" v-for="(piece, index) in kept" :key="index" class="example"
-          :style="{ background: piece.look.paper, color: piece.look.text }" @click="useKept(index)">
-          <svg v-if="piece.shape" :viewBox="`0 0 ${piece.shape.width} ${piece.shape.height}`" aria-hidden="true"
-            :style="{ fill: piece.look.inks[0] }"><path :d="piece.shape.path" /></svg>
-          <span v-else class="example-letters" aria-hidden="true" :style="{ color: piece.look.inks[0] }">{{ piece.letters }}</span>
-          <span>{{ piece.name }}</span>
+          @click="useKept(index)">
+          <!-- A piece of its paper with its shape in its ink. The card itself is plain: on
+               this page a filled button is a chosen one. -->
+          <span class="example-paper" aria-hidden="true" :style="{ background: piece.look.paper, color: piece.look.inks[0] }">
+            <svg v-if="piece.shape" :viewBox="`0 0 ${piece.shape.width} ${piece.shape.height}`"><path :d="piece.shape.path" /></svg>
+            <span v-else class="example-letters">{{ piece.letters }}</span>
+          </span>
+          <span class="example-name">{{ piece.name }}</span>
         </button>
       </div>
     </template>
@@ -50,12 +58,12 @@
     <h3>Or start from an example</h3>
     <div class="examples">
       <button type="button" v-for="example in cards" :key="example.id" class="example"
-        :class="{ chosen: example.id === inUse }" :aria-pressed="example.id === inUse"
-        :style="{ background: example.look.paper, color: example.look.text }" @click="useExample(example.id)">
-        <svg v-if="example.shape" :viewBox="`0 0 ${example.shape.width} ${example.shape.height}`" aria-hidden="true"
-          :style="{ fill: example.look.inks[0] }"><path :d="example.shape.path" /></svg>
-        <span v-else class="example-letters" aria-hidden="true" :style="{ color: example.look.inks[0] }">{{ example.letters }}</span>
-        <span>{{ example.name }}</span>
+        :class="{ chosen: example.id === inUse }" :aria-pressed="example.id === inUse" @click="useExample(example.id)">
+        <span class="example-paper" aria-hidden="true" :style="{ background: example.look.paper, color: example.look.inks[0] }">
+          <svg v-if="example.shape" :viewBox="`0 0 ${example.shape.width} ${example.shape.height}`"><path :d="example.shape.path" /></svg>
+          <span v-else class="example-letters">{{ example.letters }}</span>
+        </span>
+        <span class="example-name">{{ example.name }}</span>
       </button>
     </div>
 
