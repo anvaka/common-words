@@ -2,7 +2,7 @@
 // are told apart. Run with `npm test`.
 import assert from 'node:assert/strict';
 import { repoOf, repoNamed } from './index.js';
-import { kindOf, mainLanguage, codeWords, proseOf } from './files.js';
+import { kindOf, mainLanguage, codeWords, proseOf, picturesOf } from './files.js';
 import { wordCounter } from '../count.js';
 import { commonInCode } from '../commonCodeWords.js';
 
@@ -30,14 +30,14 @@ for (const path of ['node_modules/a/index.js', 'pkg/vendor/x.go', 'LICENSE', 'LI
   assert.equal(kindOf(path), null, path);
 }
 
-assert.deepEqual(mainLanguage(['a.c', 'b.c', 'a.h', 'b.h', 'c.h', 'x.cpp', 'README.md']), { name: 'C', letters: 'C', logo: null });
-assert.deepEqual(mainLanguage(['a.cc', 'b.cc', 'a.h', 'x.c']), { name: 'C++', letters: 'CPP', logo: 'cpp' });
+assert.deepEqual(mainLanguage(['a.c', 'b.c', 'a.h', 'b.h', 'c.h', 'x.cpp', 'README.md']), { name: 'C', letters: 'C', logo: null, named: false });
+assert.deepEqual(mainLanguage(['a.cc', 'b.cc', 'a.h', 'x.c']), { name: 'C++', letters: 'CPP', logo: 'cpp', named: false });
 assert.equal(mainLanguage(['README.md', 'guide.md', 'notes.txt']).letters, 'MD');
 assert.equal(mainLanguage(['logo.png']), null);
 // A repository named after a language it has files of is of that language
 const react = ['a.js', 'b.js', 'c.js', 'd.ts', 'e.tsx'];
 assert.equal(mainLanguage(react).name, 'JavaScript');
-assert.deepEqual(mainLanguage(react, 'facebook/react'), { name: 'React', letters: 'JSX', logo: 'jsx' });
+assert.deepEqual(mainLanguage(react, 'facebook/react'), { name: 'React', letters: 'JSX', logo: 'jsx', named: true });
 assert.equal(mainLanguage(react, 'React').name, 'React');
 assert.equal(mainLanguage(['a.py', 'b.py'], 'someone/go').name, 'Python');
 assert.equal(mainLanguage(['a.tsx', 'b.tsx', 'c.ts']).name, 'React');
@@ -48,6 +48,13 @@ assert.deepEqual(codeWords(' * Licensed under the Apache License, Version 2.0'),
 
 assert.equal(proseOf('Read\n```js\nconst a = 1;\n```\n| a | b |\n<img src="x.png"> the [docs](./guide/intro.md) at https://example.com/x or mail me@example.com.').replace(/\s+/g, ' ').trim(),
   'Read the [docs] at or mail');
+// The pictures of a repository: its mark first, then the ones near the top
+assert.deepEqual(picturesOf([
+  'doc/source/_static/screenshot.png', 'README.md', 'banner.jpg', 'branding/logo/primary/numpylogo.svg',
+  'vendor/other/logo.png', 'tools/icons/favicon.ico', 'benchmarks/numpy-big.PNG', 'doc/a.svg'
+], 'numpy/numpy'), ['benchmarks/numpy-big.PNG', 'branding/logo/primary/numpylogo.svg', 'banner.jpg', 'doc/a.svg', 'doc/source/_static/screenshot.png']);
+assert.deepEqual(picturesOf(['a/next.svg', 'b.png'], 'vercel/next.js'), ['a/next.svg', 'b.png']);
+
 // The same lines, counted once, with and without the common words of code: a word that is
 // common in a language as it is written, and a common English word however it is written
 const counter = wordCounter({ wordsOf: codeWords });

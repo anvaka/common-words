@@ -14,8 +14,11 @@ import { examples, findExample } from '../lib/examples.js';
 import { findFormat, findArrangement, fillAspect } from '../lib/pages.js';
 import { pack, unpack, LINK_AT_MOST } from '../lib/shareLink.js';
 import { repoOf, repoNamed, onGitHub, readRepo, readOnly, readings, findReading } from '../lib/repo/index.js';
+import { ownerPicture, picturesFrom, pictureShape } from '../lib/repo/picture.js';
 
 export const years = ['2022', '2016'];
+// The shapes that only a repository has (see repoShapeShown)
+const REPO_SHAPES = ['logo', 'owner', 'language'];
 // The language the page opens with
 const FIRST = 'js';
 const OWN = 'own';
@@ -74,7 +77,9 @@ export const store = reactive({
   own: {
     text: '',
     // The id of a plain shape ('page': the page itself), 'letters' for what is typed in
-    // `letters`, or 'logo': a repository in the shape of the language it is written in
+    // `letters`, or a repository in a shape of its own: 'owner' (the picture of whoever
+    // owns it), 'language' (the logo of what it is written in), or 'logo': whichever of
+    // the two it comes in until someone chooses (see repoShapeShown)
     shape: 'heart',
     letters: '',
     // null: decide from the text (prose loses its common words, code keeps them)
@@ -106,7 +111,11 @@ export const store = reactive({
   // 'missing' (nothing is there: the text is drawn as a text) or 'error'; `progress` is
   // {text, share, path} while it is read (see lib/repo/read.js); `facts` is what is known
   // of the repository so far.
-  repo: null
+  repo: null,
+  // The pictures that are in that repository, once the visitor asked to see them:
+  // {key, status, list, of}. `status` is 'reading', 'ready' or 'error'; `list` is
+  // [{path, thumb, file}] (see lib/repo/picture.js), the likeliest of the `of` it has.
+  pictures: null
 });
 
 // Each load gets the next number; a load that is no longer the last one changes nothing
@@ -490,7 +499,7 @@ export function setOwnText(text) {
     Object.assign(own, readStyle(null), {
       shape: 'logo', image: null, imageName: '', read: readings[0].id, skipCommon: null, edits: [], title: '', note: ''
     });
-  } else if (!now && own.shape === 'logo') {
+  } else if (!now && REPO_SHAPES.includes(own.shape)) {
     own.shape = plainShapes[0].id;
   }
   // Which words are common is another question for a text than for a repository
@@ -566,6 +575,33 @@ export async function setOwnImage(file) {
   }
 }
 
+/** Reads the pictures that are in the visitor's repository, for them to choose a shape from */
+export async function findPictures() {
+  const repo = ownRepo();
+  if (!repo) return;
+  const { key } = repo;
+  const still = () => store.pictures && store.pictures.key === key;
+  store.pictures = { key, status: 'reading', list: [], of: 0 };
+  try {
+    const read = await readRepo(repo, 'pictures');
+    const list = await picturesFrom(read.pictures);
+    if (still()) store.pictures = { key, status: 'ready', list: markRaw(list), of: read.of };
+  } catch (error) {
+    if (still()) store.pictures = { key, status: 'error', list: [], of: 0 };
+    console.error(error);
+  }
+}
+
+/** One of those pictures (its place in the list) becomes the shape */
+export async function setOwnPicture(index) {
+  const picture = store.pictures && store.pictures.list[index];
+  if (!picture) return;
+  const shape = await pictureShape(picture.file);
+  store.own.image = markRaw(shape);
+  store.own.imageName = picture.path;
+  if (store.own.text.trim()) showOwn();
+}
+
 /** The example whose text is in the editor now, if any */
 export function exampleInUse() {
   return examples.find((example) => example.text === store.own.text) || null;
@@ -606,7 +642,7 @@ function readPiece(data) {
   if (!data || typeof data.text !== 'string' || !data.text.trim()) return null;
   return {
     text: data.text.slice(0, KEEP_AT_MOST),
-    shape: data.shape === 'logo' && repoOf(data.text) ? 'logo' : validShape(data.shape),
+    shape: REPO_SHAPES.includes(data.shape) && repoOf(data.text) ? data.shape : validShape(data.shape),
     read: findReading(data.read) ? data.read : readings[0].id,
     letters: [...String(data.letters || '')].slice(0, LETTERS_AT_MOST).join(''),
     skipCommon: typeof data.skipCommon === 'boolean' ? data.skipCommon : null,
@@ -647,8 +683,9 @@ export function clearOwn() {
   // What is written next is another piece: it starts with what its shape suggests, not
   // with the choices that were made for this one
   Object.assign(store.own, readStyle(null), { text: '', folder: null, edits: [], title: '', note: '' });
-  if (store.own.shape === 'logo') store.own.shape = plainShapes[0].id;
+  if (REPO_SHAPES.includes(store.own.shape)) store.own.shape = plainShapes[0].id;
   store.repo = null;
+  store.pictures = null;
   saveOwn();
 }
 
@@ -658,12 +695,29 @@ function replaceOwn(piece) {
   return showOwn();
 }
 
+/**
+ * Which shape of its own a repository is shown in: 'owner', the picture of whoever owns it
+ * on GitHub, or 'language', the logo of what it is written in (its letters, where this
+ * site has no logo of it). null when the cloud has another shape. Until someone chooses,
+ * it is the language that the repository is named after; or else the picture, when there
+ * is one with a shape; or else the language.
+ */
+export function repoShapeShown() {
+  const own = store.own, facts = store.repo && store.repo.facts;
+  if (own.image || !facts || !REPO_SHAPES.includes(own.shape)) return null;
+  const asked = own.shape === 'logo' ? (facts.language && facts.language.named ? 'language' : 'owner') : own.shape;
+  return asked === 'owner' && facts.picture ? 'owner' : 'language';
+}
+
 async function ownShape() {
   const own = store.own;
   if (own.image) return own.image;
-  // A repository in the shape of what it is written in: the logo of the language, or its
-  // letters where this site has no logo of it
-  const language = own.shape === 'logo' && store.repo && store.repo.facts.language;
+  const shown = repoShapeShown();
+  if (shown === 'owner') {
+    const shape = await ownerPicture(store.repo.facts.picture.of);
+    if (shape) return shape;
+  }
+  const language = shown && store.repo.facts.language;
   if (language) {
     const shape = await (language.logo ? loadLanguageShape(findLanguage(language.logo)) : lettersShape(language.letters));
     if (shape) return shape;
@@ -682,6 +736,8 @@ async function showOwn(word = null, step = true) {
   const stepping = store.source !== OWN;
   let corpus = null;
   if (!repo) store.repo = null;
+  // The pictures of another repository are not this one's
+  if (store.pictures && !(repo && repo.key === store.pictures.key)) store.pictures = null;
   readOnly(repo && repo.key);
   if (repo) {
     // Reading takes a moment: the page says at once what it is about to show
@@ -713,12 +769,20 @@ async function repoCorpus(repo, load) {
   store.repo = { key, name, local, status: 'reading', progress: null, facts: known };
   store.status = 'loading';
   store.error = '';
+  // The picture of its owner is asked for at the same time. It is not waited for long
+  // (see picture.js): the cloud comes in the shape of the language where it does not come.
+  const owner = local ? null : name.split('/')[0];
+  const picture = owner && ownerPicture(owner);
   try {
     const read = await readRepo(repo, reading.part, (progress) => {
       if (load === lastLoad && store.repo) store.repo.progress = progress;
     });
+    const shape = await picture;
     if (load !== lastLoad) return null;
-    const facts = Object.assign({}, known, read.facts, { has: Object.assign({}, known.has, has(read.readings)) });
+    const facts = Object.assign({}, known, read.facts, {
+      has: Object.assign({}, known.has, has(read.readings)),
+      picture: shape ? { of: owner, thumb: shape.thumb } : null
+    });
     store.repo = { key, name, local, status: 'ready', progress: null, facts };
     // The code can be shown without its common words; where nothing is left, with them
     const corpus = (reading.id === 'code' && skipsCommon() && read.readings.uncommon) || read.readings[reading.id];

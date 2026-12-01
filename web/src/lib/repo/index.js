@@ -6,7 +6,9 @@
 // The page reads the repository itself. One on GitHub is read with git's own protocol (see
 // git/remote.js); a page may not talk to github.com, so the requests go through a proxy
 // that passes them on, and that listens to this site only. A folder is read where it is
-// (see folder.js and git/local.js), and nothing of it goes anywhere.
+// (see folder.js and git/local.js), and nothing of it goes anywhere. The picture of whoever
+// owns a repository on GitHub, which its cloud can take the shape of, is asked of GitHub
+// itself (see picture.js).
 
 const PROXY = 'https://git-cors-proxy.anvaka-git-proxy.workers.dev';
 
@@ -70,8 +72,8 @@ export function readOnly(key) {
 }
 
 /**
- * Reads one `part` ('files' or 'history') of the repository `repo`, once: asking again
- * gives the same answer. `tell` hears how the reading goes: {text, share, path} (see
+ * Reads one `part` ('files', 'history' or 'pictures') of the repository `repo`, once:
+ * asking again gives the same answer. `tell` hears how the reading goes: {text, share, path} (see
  * read.js). Resolves to what read.js resolves to; rejects with an error that says why not,
  * `missing` on it when there is no such repository.
  */
