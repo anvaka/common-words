@@ -147,6 +147,10 @@ watch(beingRead, (reading) => {
 watch(() => store.status, (status) => {
   if (status === 'error') steppedBack.value = false;
 });
+// (Or the visitor has cleared the address: nothing is on its way)
+watch(() => store.repo, (repo) => {
+  if (!repo) steppedBack.value = false;
+});
 
 // What the maker chose changes the cloud: mostly the words are laid out again, but a word
 // that only changes its ink stays where it is
